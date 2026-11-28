@@ -1,1 +1,336 @@
-.
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>石墩五子棋 · 在线对弈</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--gold:#d8b36a;--ink:#2b2118}
+html,body{height:100%}
+body{font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#f5ead2;background:#0b2e2b;overflow-x:hidden}
+#water{position:fixed;inset:0;z-index:0}
+.wrap{position:relative;z-index:1;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:18px 14px 30px}
+header{text-align:center;margin-bottom:12px;text-shadow:0 2px 10px rgba(0,0,0,.6)}
+header h1{font-size:30px;letter-spacing:6px;color:#f7e3b0}
+header p{font-size:13px;color:#cfe8dd;opacity:.9;margin-top:4px}
+#status{margin:6px 0 12px;padding:7px 14px;border-radius:20px;background:rgba(0,0,0,.45);font-size:13px;border:1px solid rgba(255,255,255,.15)}
+#status.ok{color:#9be8b6}#status.bad{color:#ffb3a7}#status.wait{color:#ffe08a}
+.main{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap;justify-content:center;width:100%;max-width:1080px}
+/* 石墩 */
+.pier{position:relative;padding:26px;border-radius:28px;
+ background:radial-gradient(120% 100% at 30% 20%,#8a7a68 0%,#6b5d4f 35%,#4e4237 70%,#3a3129 100%);
+ box-shadow:0 30px 60px rgba(0,0,0,.65),inset 0 2px 0 rgba(255,255,255,.25),inset 0 -8px 18px rgba(0,0,0,.5);
+ border:1px solid rgba(255,255,255,.12)}
+.pier::before{content:"";position:absolute;inset:10px;border-radius:20px;border:2px solid rgba(216,179,106,.35);pointer-events:none}
+.pier::after{content:"石墩 · 五子棋";position:absolute;bottom:4px;left:50%;transform:translateX(-50%);font-size:11px;letter-spacing:4px;color:rgba(247,227,176,.55)}
+#board{display:block;width:min(600px,92vw);height:auto;border-radius:10px;cursor:pointer;
+ background:linear-gradient(135deg,#d9b98a,#c8a06e 45%,#b78d5e);
+ box-shadow:inset 0 0 0 2px rgba(90,60,30,.35),inset 0 0 40px rgba(90,60,30,.35),0 10px 24px rgba(0,0,0,.5)}
+/* 右侧面板 */
+.panel{width:340px;max-width:94vw;background:rgba(12,26,24,.88);border:1px solid rgba(216,179,106,.35);border-radius:16px;padding:16px;backdrop-filter:blur(6px);box-shadow:0 16px 40px rgba(0,0,0,.5)}
+.panel h2{font-size:16px;color:var(--gold);margin-bottom:10px}
+.panel h3{font-size:14px;color:var(--gold);margin:14px 0 8px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.players{display:flex;flex-direction:column;gap:8px;font-size:14px}
+.player{display:flex;justify-content:space-between;background:rgba(255,255,255,.06);padding:8px 10px;border-radius:10px}
+.dot{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-2px;margin-right:6px}
+.dot.b{background:radial-gradient(circle at 35% 30%,#666,#000 70%);box-shadow:0 2px 4px rgba(0,0,0,.6)}
+.dot.w{background:radial-gradient(circle at 35% 30%,#fff,#c9c9c9 70%);box-shadow:0 2px 4px rgba(0,0,0,.6)}
+#turn{font-size:14px;padding:8px 10px;border-radius:10px;background:rgba(216,179,106,.14);text-align:center}
+#chatLog{height:220px;overflow-y:auto;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:10px;font-size:13.5px;line-height:1.6}
+#chatLog .sys{color:#9fc6b5;font-size:12.5px}
+#chatLog .me{color:#ffd98a}
+#chatLog .time{color:#8aa89b;font-size:11px;margin-left:4px}
+#chatForm{display:flex;gap:8px;margin-top:8px}
+input,select{flex:1;padding:10px 11px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.92);color:#222;font-size:14px;outline:none}
+input:focus{border-color:var(--gold)}
+button{padding:10px 14px;border:0;border-radius:10px;background:linear-gradient(180deg,#e8c87e,#c79e4e);color:#2b2118;font-weight:700;font-size:14px;cursor:pointer;box-shadow:0 3px 8px rgba(0,0,0,.35)}
+button:hover{filter:brightness(1.07)}button:disabled{opacity:.45;cursor:not-allowed}
+button.ghost{background:rgba(255,255,255,.12);color:#f5ead2;font-weight:400}
+button.danger{background:rgba(200,60,50,.85);color:#fff}
+.hint{font-size:12.5px;color:#b8d2c6;line-height:1.6;margin-top:8px}
+.err{color:#ffb3a7;font-size:13px;min-height:18px;margin-top:6px}
+#hostPanel{display:none;border-top:1px dashed rgba(216,179,106,.4);margin-top:6px;padding-top:6px}
+/* 大厅 */
+#lobby{position:relative;z-index:2;width:min(680px,94vw);background:rgba(12,26,24,.92);border:1px solid rgba(216,179,106,.4);border-radius:18px;padding:24px;box-shadow:0 20px 50px rgba(0,0,0,.6)}
+#lobby h2{color:var(--gold);font-size:20px;margin-bottom:6px;text-align:center}
+#lobby p.sub{text-align:center;color:#b8d2c6;font-size:13px;margin-bottom:16px}
+.tabs{display:flex;gap:8px;margin-bottom:14px}
+.tabs button{flex:1}
+.tabs button.active{outline:2px solid #fff3}
+.field{margin-bottom:10px}.field label{display:block;font-size:13px;color:#d8cfae;margin-bottom:5px}
+.field input,.field select{width:100%}
+.seg{display:flex;gap:8px}.seg label{flex:1;text-align:center;padding:10px;border-radius:10px;background:rgba(255,255,255,.08);cursor:pointer;font-size:14px}
+.seg input{display:none}.seg label.on{background:var(--gold);color:#2b2118;font-weight:700}
+#lobby .err{text-align:center}
+.small{font-size:12px;color:#9fc6b5;text-align:center;margin-top:10px;line-height:1.6}
+@media(max-width:760px){header h1{font-size:24px}.panel{width:100%}}
+</style>
+</head>
+<body>
+<canvas id="water"></canvas>
+<div class="wrap">
+  <header><h1>石墩五子棋</h1><p>一方石墩 · 一池流水 · 两尾游鱼 · 一局对弈</p></header>
+  <div id="status" class="wait">未连接 — 请先创建或加入房间</div>
+
+  <!-- 大厅 -->
+  <div id="lobby">
+    <h2>创建 / 加入房间</h2>
+    <p class="sub">房间号 + 密码才能进，密码只发给你的朋友，不要写进链接里</p>
+    <div class="tabs">
+      <button id="tabCreate" class="active" onclick="switchTab('create')">创建房间</button>
+      <button id="tabJoin" onclick="switchTab('join')">加入房间</button>
+    </div>
+    <div class="field"><label>你的昵称</label><input id="nick" maxlength="20" placeholder="例如：阿北"></div>
+    <div class="field" id="roomCodeField" style="display:none"><label>房间号（6 位，朋友发给你的）</label><input id="roomCode" maxlength="6" placeholder="例如：K7M2QX" style="text-transform:uppercase"></div>
+    <div class="field"><label>房间密码（至少 4 位，服务器只存加密哈希，不存明文）</label><input id="pwd" type="password" placeholder="设置 / 输入房间密码"></div>
+    <div class="field" id="colorField"><label>你执</label>
+      <div class="seg">
+        <label class="on" data-c="black"><input type="radio" name="color" value="black" checked>黑棋</label>
+        <label data-c="white"><input type="radio" name="color" value="white">白棋</label>
+        <label data-c="random"><input type="radio" name="color" value="random">随机</label>
+      </div>
+    </div>
+    <button id="goBtn" style="width:100%" onclick="go()">创建房间并开始</button>
+    <div id="lobbyErr" class="err"></div>
+    <p class="small" id="secureNote">连接方式：本页用 https 打开就是加密 WSS，用 http 打开只在 localhost 测试时可用。<br>邀请链接只有房间号，没有密码。</p>
+  </div>
+
+  <!-- 对局区 -->
+  <div class="main" id="gameArea" style="display:none">
+    <div class="pier"><canvas id="board" width="600" height="600"></canvas></div>
+    <div class="panel">
+      <h2>房间 <span id="roomLabel">—</span> <span id="hostBadge"></span></h2>
+      <div class="players" id="players"></div>
+      <h3>轮到</h3><div id="turn">等待对方加入…</div>
+      <div class="row" style="margin-top:10px">
+        <button onclick="requestUndo()">悔棋</button>
+        <button onclick="requestRematch()">再来一局</button>
+        <button class="ghost" onclick="resign()">认输</button>
+        <button class="ghost" onclick="leaveRoom()">离开</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="ghost" style="flex:1" onclick="copyInvite()">复制邀请链接</button>
+        <button class="ghost" id="kickBtn" style="display:none" onclick="kick()">踢出对方</button>
+      </div>
+      <div id="hostPanel">
+        <h3>房主专属 · 棋盘背景</h3>
+        <div class="row"><input type="file" id="bgFile" accept="image/jpeg,image/png,image/webp" style="flex:1"><button onclick="uploadBg()">更换</button></div>
+        <div class="row" style="margin-top:8px"><button class="ghost" onclick="resetBg()">恢复默认石面</button></div>
+        <div class="hint">只支持 JPG / PNG / WebP，不超过 2MB，上传前会在本机压到 1200px 以内，只发给同房间的人。</div>
+      </div>
+      <h3>即时聊天</h3>
+      <div id="chatLog"></div>
+      <form id="chatForm" onsubmit="sendChat(event)"><input id="chatInput" maxlength="500" placeholder="输入消息，Enter 发送…" autocomplete="off"><button type="submit">发送</button></form>
+      <div class="hint">落子：黑棋先行，横 / 竖 / 斜连成 5 子获胜。点击棋盘交叉点落子。</div>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+// ---------- 水 + 鱼 (背景画布) ----------
+const water = document.getElementById('water'), wctx = water.getContext('2d');
+let W=0,H=0, ripples=[], fishes=[];
+function resizeWater(){ W=water.width=innerWidth; H=water.height=innerHeight; }
+addEventListener('resize', resizeWater); resizeWater();
+for(let i=0;i<26;i++) ripples.push({x:Math.random(),y:Math.random(),r:Math.random()*40+10,sp:Math.random()*.4+.1,ph:Math.random()*6});
+const FISH_COLORS=[['#ff8c42','#fff'],['#fff','#ff8c42'],['#f5f5f5','#222'],['#ffb347','#fff']];
+for(let i=0;i<5;i++){ const c=FISH_COLORS[i%FISH_COLORS.length];
+  fishes.push({a:Math.random()*Math.PI*2, rx:Math.min(W,H)*.42+40+i*26, ry:Math.min(W,H)*.32+30+i*22, sp:(Math.random()*.25+.12)*(i%2?1:-1), s:14+Math.random()*10, c, wob:Math.random()*6}); }
+function drawFish(ctx,x,y,ang,s,c,wig){
+  ctx.save(); ctx.translate(x,y); ctx.rotate(ang);
+  ctx.fillStyle=c[0]; ctx.beginPath(); ctx.ellipse(0,0,s, s*.42,0,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle=c[1]; ctx.beginPath(); ctx.ellipse(-s*.25,0,s*.45,s*.3,0,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle=c[0]; const tw=Math.sin(wig)*s*.3;
+  ctx.beginPath(); ctx.moveTo(-s*.8,0); ctx.quadraticCurveTo(-s*1.35, -s*.55+tw, -s*1.5, -s*.15+tw); ctx.quadraticCurveTo(-s*1.35,0,-s*1.5,s*.15+tw); ctx.quadraticCurveTo(-s*1.35,s*.55+tw,-s*.8,0); ctx.fill();
+  ctx.fillStyle='#111'; ctx.beginPath(); ctx.arc(s*.55,-s*.12,1.8,0,Math.PI*2); ctx.arc(s*.55,s*.12,1.8,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+function waterLoop(t){
+  wctx.fillStyle='#0b2e2b'; wctx.fillRect(0,0,W,H);
+  const g=wctx.createRadialGradient(W/2,H/2,50,W/2,H/2,Math.max(W,H)*.7);
+  g.addColorStop(0,'#14524a'); g.addColorStop(1,'#08201d'); wctx.fillStyle=g; wctx.fillRect(0,0,W,H);
+  wctx.strokeStyle='rgba(180,230,210,.16)'; wctx.lineWidth=1.2;
+  for(const r of ripples){ const rr=((r.r+t*.02*r.sp)%70)+8;
+    wctx.beginPath(); wctx.ellipse(r.x*W, r.y*H, rr*1.6, rr*.7, 0, 0, Math.PI*2); wctx.stroke(); }
+  const cx=W/2, cy=Math.min(H*.46, 380);
+  for(const f of fishes){ f.a += f.sp*.008;
+    const x=cx+Math.cos(f.a)*f.rx, y=cy+Math.sin(f.a)*f.ry*.72;
+    const ang=Math.atan2(Math.cos(f.a)*f.ry*.72, -Math.sin(f.a)*f.rx) + (f.sp>0?0:Math.PI);
+    drawFish(wctx,x,y,ang,f.s,f.c,t*.004+f.wob); }
+  requestAnimationFrame(waterLoop);
+}
+requestAnimationFrame(waterLoop);
+
+// ---------- 棋盘 ----------
+const cv=document.getElementById('board'), ctx=cv.getContext('2d');
+const N=15, PAD=32, CELL=(600-PAD*2)/(N-1);
+let board=Array.from({length:N},()=>Array(N).fill(0));
+let moves=[], myColor=null, turn='black', status='waiting', winner=null, lastMove=null;
+let bgImg=null, anims=new Map();
+const STAR=[[3,3],[3,11],[11,3],[11,11],[7,7]];
+function stoneSpeckle(x,y,r,seed){ ctx.save(); ctx.globalAlpha=.18;
+  for(let i=0;i<14;i++){ const a=seed+i*2.7, d=Math.random()*r*.8;
+    ctx.fillStyle=Math.random()>.5?'rgba(255,255,255,.5)':'rgba(0,0,0,.4)';
+    ctx.beginPath(); ctx.arc(x+Math.cos(a)*d, y+Math.sin(a)*d, Math.random()*1.4+.4,0,Math.PI*2); ctx.fill(); }
+  ctx.restore(); }
+function drawBoard(){
+  ctx.clearRect(0,0,600,600);
+  if(bgImg){ ctx.save(); ctx.globalAlpha=.92; ctx.drawImage(bgImg,0,0,600,600); ctx.fillStyle='rgba(210,175,120,.28)'; ctx.fillRect(0,0,600,600); ctx.restore(); }
+  else { const g=ctx.createLinearGradient(0,0,600,600); g.addColorStop(0,'#dcbd90'); g.addColorStop(.5,'#cda873'); g.addColorStop(1,'#b78d5e'); ctx.fillStyle=g; ctx.fillRect(0,0,600,600);
+    ctx.save(); ctx.globalAlpha=.10; for(let i=0;i<900;i++){ ctx.fillStyle=Math.random()>.5?'#fff':'#5a3c1e'; ctx.fillRect(Math.random()*600,Math.random()*600,1.6,1.6);} ctx.restore(); }
+  ctx.strokeStyle='rgba(60,35,15,.85)'; ctx.lineWidth=1.4;
+  for(let i=0;i<N;i++){ ctx.beginPath(); ctx.moveTo(PAD+i*CELL,PAD); ctx.lineTo(PAD+i*CELL,600-PAD); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(PAD,PAD+i*CELL); ctx.lineTo(600-PAD,PAD+i*CELL); ctx.stroke(); }
+  ctx.fillStyle='rgba(60,35,15,.9)';
+  for(const [sx,sy] of STAR){ ctx.beginPath(); ctx.arc(PAD+sx*CELL,PAD+sy*CELL,4,0,Math.PI*2); ctx.fill(); }
+  for(let y=0;y<N;y++) for(let x=0;x<N;x++){ const v=board[y][x]; if(!v) continue;
+    const px=PAD+x*CELL, py=PAD+y*CELL, r=CELL*.46;
+    const prog=anims.get(x+','+y)||1; const rr=r*(0.6+0.4*prog);
+    ctx.save(); ctx.shadowColor='rgba(0,0,0,.55)'; ctx.shadowBlur=8; ctx.shadowOffsetY=4;
+    const g=ctx.createRadialGradient(px-rr*.35,py-rr*.4,rr*.1,px,py,rr);
+    if(v===1){ g.addColorStop(0,'#5a5a5a'); g.addColorStop(.45,'#1c1c1c'); g.addColorStop(1,'#000'); }
+    else { g.addColorStop(0,'#ffffff'); g.addColorStop(.55,'#f0ead8'); g.addColorStop(1,'#b8b0a0'); }
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(px,py,rr,0,Math.PI*2); ctx.fill(); ctx.restore();
+    ctx.save(); ctx.globalAlpha=.55*(v===1?.9:.5); ctx.fillStyle='#fff';
+    ctx.beginPath(); ctx.ellipse(px-rr*.35,py-rr*.45,rr*.28,rr*.16,-.6,0,Math.PI*2); ctx.fill(); ctx.restore();
+    stoneSpeckle(px,py,rr,x*31+y*17); }
+  if(lastMove){ ctx.save(); ctx.strokeStyle='#e33'; ctx.lineWidth=2.5;
+    ctx.beginPath(); ctx.arc(PAD+lastMove.x*CELL,PAD+lastMove.y*CELL,CELL*.18,0,Math.PI*2); ctx.stroke(); ctx.restore(); }
+  if(winner){ ctx.save(); ctx.fillStyle='rgba(0,0,0,.55)'; ctx.fillRect(0,250,600,100);
+    ctx.fillStyle='#ffe9a8'; ctx.font='bold 34px sans-serif'; ctx.textAlign='center';
+    ctx.fillText(winner==='draw'?'和 棋':(winner===myColor?'你 赢 了 🎉':'对方获胜'),300,315); ctx.restore(); }
+}
+function animatePiece(x,y){ anims.set(x+','+y,0); const t0=performance.now();
+  (function f(t){ const p=Math.min(1,(t-t0)/180); anims.set(x+','+y,p); drawBoard(); if(p<1) requestAnimationFrame(f); })(t0); }
+drawBoard();
+// 音效: 石子落盘
+let actx=null;
+function clickSound(){ try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+  const o=actx.createOscillator(), g=actx.createGain(); o.type='sine'; o.frequency.value=720;
+  g.gain.setValueAtTime(.18,actx.currentTime); g.gain.exponentialRampToValueAtTime(.001,actx.currentTime+.12);
+  o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime+.13); }catch(e){} }
+
+// ---------- 连接与房间 ----------
+let ws=null, roomCode=null, hostToken=null, isHost=false, nickname='';
+const $=id=>document.getElementById(id);
+const statusEl=$('status');
+function setStatus(t,cls){ statusEl.textContent=t; statusEl.className=cls||'wait'; }
+function showErr(t){ $('lobbyErr').textContent=t||''; }
+function switchTab(mode){
+  $('tabCreate').classList.toggle('active',mode==='create');
+  $('tabJoin').classList.toggle('active',mode==='join');
+  $('roomCodeField').style.display=mode==='join'?'block':'none';
+  $('colorField').style.display=mode==='join'?'none':'block';
+  $('goBtn').textContent=mode==='create'?'创建房间并开始':'加入房间';
+  showErr('');
+}
+document.querySelectorAll('.seg label').forEach(l=>l.addEventListener('click',()=>{
+  document.querySelectorAll('.seg label').forEach(x=>x.classList.remove('on')); l.classList.add('on'); }));
+// 从邀请链接预填房间号 (只有房间号, 没有密码)
+const q=new URLSearchParams(location.search); if(q.get('room')){ switchTab('join'); $('roomCode').value=q.get('room').toUpperCase(); }
+if(location.protocol==='https:') $('secureNote').innerHTML='已用 HTTPS 打开，连接将走加密 WSS，密码用 scrypt 加盐哈希保存。<br>邀请链接只有房间号，没有密码。';
+else $('secureNote').innerHTML='当前是 HTTP（未加密），只适合 localhost 测试。部署到服务器后请用 HTTPS 打开，连接会自动走加密 WSS。';
+
+function wsUrl(){ return (location.protocol==='https:'?'wss://':'ws://')+location.host; }
+function connect(){
+  return new Promise((resolve,reject)=>{
+    setStatus('正在连接服务器…','wait');
+    const s=new WebSocket(wsUrl()); ws=s;
+    s.onopen=()=>{ setStatus('已连接服务器 ('+(location.protocol==='https:'?'WSS 加密':'WS 未加密，仅本机测试')+')','ok'); resolve(s); };
+    s.onerror=()=>{ setStatus('连接失败，请检查服务器是否启动','bad'); showErr('连接失败：服务器没启动或地址不对'); reject(new Error('ws fail')); };
+    s.onmessage=e=>onMsg(JSON.parse(e.data));
+    s.onclose=()=>{ if(roomCode) setStatus('连接已断开','bad'); };
+  });
+}
+async function go(){
+  nickname=$('nick').value.trim()||'玩家';
+  const pwd=$('pwd').value;
+  const isJoin=$('tabJoin').classList.contains('active');
+  if(pwd.length<4){ showErr('房间密码至少 4 位'); return; }
+  try{ await connect(); }catch{ return; }
+  if(isJoin){ const code=$('roomCode').value.trim().toUpperCase();
+    if(!code){ showErr('请填写 6 位房间号'); return; }
+    ws.send(JSON.stringify({type:'join',roomCode:code,nickname,password:pwd}));
+  } else {
+    const color=document.querySelector('input[name=color]:checked').value;
+    ws.send(JSON.stringify({type:'create',nickname,password:pwd,color}));
+  }
+}
+function onMsg(m){
+  if(m.type==='error'){ showErr(m.message||'出错了'); setStatus('错误：'+(m.message||''),'bad'); return; }
+  if(m.type==='created'){ roomCode=m.roomCode; hostToken=m.hostToken; isHost=true;
+    try{ sessionStorage.setItem('wzq_host_'+roomCode, hostToken); }catch(e){}
+    myColor=m.color; enterGame(); addSys('房间已创建，房间号 '+roomCode+'，把房间号和密码发给朋友'); return; }
+  if(m.type==='joined'){ roomCode=m.roomCode; myColor=m.color; isHost=false; enterGame(); return; }
+  if(m.type==='host_transfer'){ hostToken=m.hostToken; isHost=true;
+    try{ sessionStorage.setItem('wzq_host_'+roomCode, hostToken); }catch(e){}
+    $('hostPanel').style.display='block'; $('kickBtn').style.display=''; $('hostBadge').textContent='(你是房主)';
+    addSys(m.message||'你现在是房主'); return; }
+  if(m.type==='room_state'){ board=m.board; moves=m.moves||[]; turn=m.turn; status=m.status; winner=m.winner;
+    lastMove=moves.length?moves[moves.length-1]:null; renderPlayers(m.players); renderTurn(); drawBoard(); return; }
+  if(m.type==='move'){ board[m.y][m.x]=m.color==='black'?1:2; moves.push(m); lastMove=m; animatePiece(m.x,m.y); clickSound(); return; }
+  if(m.type==='win'){ winner=m.winner; status='finished'; drawBoard();
+    addSys(m.resign?('对方 '+m.loser+' 认输，'+m.nickname+' 获胜'):(m.nickname+' 五子连珠，获胜！')); renderTurn(); return; }
+  if(m.type==='draw'){ winner='draw'; status='finished'; drawBoard(); addSys('棋盘下满，和棋'); return; }
+  if(m.type==='chat'){ addChat(m.nickname,m.text,m.system,m.time,m.nickname===nickname); return; }
+  if(m.type==='undo_request'){ if(confirm(m.nickname+' 请求悔棋，同意吗？')) ws.send(JSON.stringify({type:'undo_response',accept:true})); else ws.send(JSON.stringify({type:'undo_response',accept:false})); return; }
+  if(m.type==='undo_result'){ addSys(m.accept?m.nickname+' 同意了悔棋':'对方拒绝了悔棋'); return; }
+  if(m.type==='rematch_request'){ if(confirm(m.nickname+' 想再来一局，同意吗？')) ws.send(JSON.stringify({type:'rematch_response',accept:true})); else ws.send(JSON.stringify({type:'rematch_response',accept:false})); return; }
+  if(m.type==='rematch_result'){ addSys(m.accept?'对方同意再来一局':'对方拒绝了再来一局'); return; }
+  if(m.type==='background'){ const img=new Image(); img.onload=()=>{ bgImg=img; drawBoard(); addSys(m.nickname+' 更换了棋盘背景'); }; img.src=m.dataUrl; return; }
+  if(m.type==='background_reset'){ bgImg=null; drawBoard(); addSys('房主恢复了默认石面'); return; }
+  if(m.type==='kicked'){ alert(m.message||'你被移出了房间'); location.reload(); return; }
+}
+function enterGame(){ $('lobby').style.display='none'; $('gameArea').style.display='flex';
+  $('roomLabel').textContent=roomCode; $('hostBadge').textContent=isHost?'(你是房主)':'';
+  $('hostPanel').style.display=isHost?'block':'none'; $('kickBtn').style.display=isHost?'':'none';
+  setStatus('已在房间 '+roomCode+' · '+(location.protocol==='https:'?'WSS 加密':'WS 未加密，仅本机测试'),'ok'); }
+function renderPlayers(ps){ $('players').innerHTML=(ps||[]).map(p=>
+  `<div class="player"><span><span class="dot ${p.color==='black'?'b':'w'}"></span>${esc(p.nickname)}${p.isHost?' 👑房主':''}</span><span>${p.color==='black'?'黑棋':'白棋'}</span></div>`).join('')
+  ||'<div class="player">等待对方加入…</div>'; }
+function renderTurn(){ const el=$('turn');
+  if(status==='finished') el.textContent=winner==='draw'?'和棋':(winner===myColor?'你赢了！':'对方获胜');
+  else if(status!=='playing') el.textContent='等待对方加入…';
+  else el.textContent=turn===myColor?'轮到你了 ('+(turn==='black'?'黑棋':'白棋')+')':'对方回合 ('+(turn==='black'?'黑棋':'白棋')+')，请稍等'; }
+function esc(s){ return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function addChat(nick,text,sys,time,me){ const log=$('chatLog'); const d=document.createElement('div');
+  if(sys) d.className='sys'; else if(me) d.className='me';
+  const t=time?new Date(time).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}):'';
+  d.innerHTML=(sys?'':`<b>${esc(nick)}</b> `)+esc(text)+(t?` <span class="time">${t}</span>`:'');
+  log.appendChild(d); log.scrollTop=log.scrollHeight; }
+function addSys(t){ addChat('系统',t,true,new Date().toISOString(),false); }
+function sendChat(e){ e.preventDefault(); const inp=$('chatInput'); const t=inp.value.trim(); if(!t||!ws) return;
+  ws.send(JSON.stringify({type:'chat',text:t})); inp.value=''; }
+function requestUndo(){ if(ws) ws.send(JSON.stringify({type:'undo_request'})); }
+function requestRematch(){ if(ws) ws.send(JSON.stringify({type:'rematch_request'})); }
+function resign(){ if(confirm('确定认输吗？')) ws.send(JSON.stringify({type:'resign'})); }
+function leaveRoom(){ if(ws) ws.send(JSON.stringify({type:'leave'})); location.reload(); }
+function kick(){ if(confirm('确定把对方移出房间吗？')) ws.send(JSON.stringify({type:'kick',hostToken})); }
+function copyInvite(){ const url=location.origin+location.pathname+'?room='+roomCode;
+  (navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(()=>addSys('邀请链接已复制（只有房间号，没有密码，密码请另外发给朋友）')).catch(()=>{ prompt('复制这个链接发给朋友（密码另外发）',url); }); }
+function uploadBg(){ const f=$('bgFile').files[0]; if(!f){ alert('请先选一张图片'); return; }
+  if(!['image/jpeg','image/png','image/webp'].includes(f.type)){ alert('只支持 JPG / PNG / WebP'); return; }
+  if(f.size>2*1024*1024){ alert('图片不能超过 2MB'); return; }
+  const img=new Image(); const url=URL.createObjectURL(f);
+  img.onload=()=>{ const scale=Math.min(1,1200/Math.max(img.width,img.height));
+    const c=document.createElement('canvas'); c.width=Math.round(img.width*scale); c.height=Math.round(img.height*scale);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(url);
+    const dataUrl=c.toDataURL(f.type==='image/png'?'image/png':(f.type==='image/webp'?'image/webp':'image/jpeg'),.85);
+    ws.send(JSON.stringify({type:'background',hostToken,dataUrl})); };
+  img.onerror=()=>alert('图片读取失败'); img.src=url; }
+function resetBg(){ if(ws) ws.send(JSON.stringify({type:'background_reset',hostToken})); }
+cv.addEventListener('click',e=>{
+  if(!ws||status!=='playing'){ return; }
+  if(turn!==myColor){ addSys('还没轮到你'); return; }
+  const r=cv.getBoundingClientRect();
+  const x=Math.round(((e.clientX-r.left)/r.width*600-PAD)/CELL);
+  const y=Math.round(((e.clientY-r.top)/r.height*600-PAD)/CELL);
+  if(x<0||x>=N||y<0||y>=N||board[y][x]!==0) return;
+  ws.send(JSON.stringify({type:'move',x,y}));
+});
+</script>
+</body>
+</html>
