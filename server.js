@@ -122,7 +122,7 @@ function roomState(room) {
     type: 'room_state', roomCode: room.code,
     players: room.players.map(p => ({ nickname: p.nickname, color: p.color, isHost: p.isHost, connected: p.ws.readyState === WebSocket.OPEN })),
     board: room.board, turn: room.turn, status: room.status, winner: room.winner || null,
-    moves: room.moves, hasBackground: !!room.background,
+    moves: room.moves,
   };
 }
 function broadcast(room, msg, exceptWs) {
@@ -176,7 +176,7 @@ wss.on('connection', (ws, req) => {
       const color = wantColor === 'random' ? (crypto.randomInt(2) === 0 ? 'black' : 'white') : wantColor;
       const hostToken = crypto.randomBytes(32).toString('hex');
       const room = {
-        code, salt, hash, hostToken, background: null,
+        code, salt, hash, hostToken,
         board: newBoard(), moves: [], turn: 'black', status: 'waiting', winner: null, players: [],
       };
       const player = { ws, nickname, color, isHost: true };
@@ -214,7 +214,6 @@ wss.on('connection', (ws, req) => {
       send(ws, { type: 'joined', roomCode: code, color, isHost: false });
       broadcast(room, roomState(room));
       sysMsg(room, `${nickname} 加入了房间, 黑棋先行`);
-      if (room.background) send(ws, { type: 'background', dataUrl: room.background, nickname: room.players[0].nickname });
       return;
     }
 
@@ -345,26 +344,6 @@ wss.on('connection', (ws, req) => {
       const w = room.players.find(p => p.color === winner);
       broadcast(room, { type: 'win', winner, nickname: w ? w.nickname : winner, resign: true, loser: player.nickname });
       broadcast(room, roomState(room));
-      return;
-    }
-
-    // ---- 房主换背景 (仅房主, 只发同房间) ----
-    if (msg.type === 'background') {
-      if (!verifyHostToken(room, msg.hostToken)) { sendError(ws, 'NOT_HOST', '只有房主可以更换棋盘背景'); return; }
-      const dataUrl = String(msg.dataUrl || '');
-      const m = dataUrl.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
-      if (!m) { sendError(ws, 'BAD_IMAGE', '只支持 JPG / PNG / WebP 图片'); return; }
-      const bytes = Buffer.from(m[2], 'base64');
-      if (bytes.length > 2 * 1024 * 1024) { sendError(ws, 'IMAGE_TOO_LARGE', '图片不能超过 2MB'); return; }
-      room.background = dataUrl;
-      broadcast(room, { type: 'background', dataUrl, nickname: player.nickname });
-      console.log(`[ROOM] ${room.code} 房主更换了棋盘背景 (${m[1]}, ${(bytes.length / 1024).toFixed(0)}KB)`);
-      return;
-    }
-    if (msg.type === 'background_reset') {
-      if (!verifyHostToken(room, msg.hostToken)) { sendError(ws, 'NOT_HOST', '只有房主可以恢复默认背景'); return; }
-      room.background = null;
-      broadcast(room, { type: 'background_reset' });
       return;
     }
 
