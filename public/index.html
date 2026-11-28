@@ -8,53 +8,52 @@
 *{box-sizing:border-box;margin:0;padding:0}
 :root{--gold:#d8b36a;--ink:#2b2118}
 html,body{height:100%}
-body{font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#f5ead2;background:#0b2e2b;overflow-x:hidden}
+body{font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#f5ead2;background-color:#0b2e2b;overflow-x:hidden}
 #water{position:fixed;inset:0;z-index:0}
 .wrap{position:relative;z-index:1;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:18px 14px 30px}
 header{text-align:center;margin-bottom:12px;text-shadow:0 2px 10px rgba(0,0,0,.6)}
 header h1{font-size:30px;letter-spacing:6px;color:#f7e3b0}
 header p{font-size:13px;color:#cfe8dd;opacity:.9;margin-top:4px}
-#status{margin:6px 0 12px;padding:7px 14px;border-radius:20px;background:rgba(0,0,0,.45);font-size:13px;border:1px solid rgba(255,255,255,.15)}
+#status{margin:6px 0 12px;padding:7px 14px;border-radius:20px;background-color:rgba(0,0,0,.45);font-size:13px;border:1px solid rgba(255,255,255,.15)}
 #status.ok{color:#9be8b6}#status.bad{color:#ffb3a7}#status.wait{color:#ffe08a}
 .main{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap;justify-content:center;width:100%;max-width:1080px}
 /* 石墩 */
 .pier{position:relative;padding:26px;border-radius:28px;
- background:radial-gradient(120% 100% at 30% 20%,#8a7a68 0%,#6b5d4f 35%,#4e4237 70%,#3a3129 100%);
+ background-image:radial-gradient(120% 100% at 30% 20%,#8a7a68 0%,#6b5d4f 35%,#4e4237 70%,#3a3129 100%);
  box-shadow:0 30px 60px rgba(0,0,0,.65),inset 0 2px 0 rgba(255,255,255,.25),inset 0 -8px 18px rgba(0,0,0,.5);
  border:1px solid rgba(255,255,255,.12)}
 .pier::before{content:"";position:absolute;inset:10px;border-radius:20px;border:2px solid rgba(216,179,106,.35);pointer-events:none}
 .pier::after{content:"石墩 · 五子棋";position:absolute;bottom:4px;left:50%;transform:translateX(-50%);font-size:11px;letter-spacing:4px;color:rgba(247,227,176,.55)}
 #board{display:block;width:min(600px,92vw);height:auto;border-radius:10px;cursor:pointer;
- background:linear-gradient(135deg,#d9b98a,#c8a06e 45%,#b78d5e);
+ background-image:linear-gradient(135deg,#d9b98a,#c8a06e 45%,#b78d5e);
  box-shadow:inset 0 0 0 2px rgba(90,60,30,.35),inset 0 0 40px rgba(90,60,30,.35),0 10px 24px rgba(0,0,0,.5)}
 /* 右侧面板 */
-.panel{width:340px;max-width:94vw;background:rgba(12,26,24,.88);border:1px solid rgba(216,179,106,.35);border-radius:16px;padding:16px;backdrop-filter:blur(6px);box-shadow:0 16px 40px rgba(0,0,0,.5)}
+.panel{width:340px;max-width:94vw;background-color:rgba(12,26,24,.88);border:1px solid rgba(216,179,106,.35);border-radius:16px;padding:16px;backdrop-filter:blur(6px);box-shadow:0 16px 40px rgba(0,0,0,.5)}
 .panel h2{font-size:16px;color:var(--gold);margin-bottom:10px}
 .panel h3{font-size:14px;color:var(--gold);margin:14px 0 8px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .players{display:flex;flex-direction:column;gap:8px;font-size:14px}
-.player{display:flex;justify-content:space-between;background:rgba(255,255,255,.06);padding:8px 10px;border-radius:10px}
+.player{display:flex;justify-content:space-between;background-color:rgba(255,255,255,.06);padding:8px 10px;border-radius:10px}
 .dot{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-2px;margin-right:6px}
-.dot.b{background:radial-gradient(circle at 35% 30%,#666,#000 70%);box-shadow:0 2px 4px rgba(0,0,0,.6)}
-.dot.w{background:radial-gradient(circle at 35% 30%,#fff,#c9c9c9 70%);box-shadow:0 2px 4px rgba(0,0,0,.6)}
-#turn{font-size:14px;padding:8px 10px;border-radius:10px;background:rgba(216,179,106,.14);text-align:center}
-#chatLog{height:220px;overflow-y:auto;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:10px;font-size:13.5px;line-height:1.6}
+.dot.b{background-image:radial-gradient(circle at 35% 30%,#666,#000 70%);box-shadow:0 2px 4px rgba(0,0,0,.6)}
+.dot.w{background-image:radial-gradient(circle at 35% 30%,#fff,#c9c9c9 70%);box-shadow:0 2px 4px rgba(0,0,0,.6)}
+#turn{font-size:14px;padding:8px 10px;border-radius:10px;background-color:rgba(216,179,106,.14);text-align:center}
+#chatLog{height:220px;overflow-y:auto;background-color:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:10px;font-size:13.5px;line-height:1.6}
 #chatLog .sys{color:#9fc6b5;font-size:12.5px}
 #chatLog .me{color:#ffd98a}
 #chatLog .time{color:#8aa89b;font-size:11px;margin-left:4px}
 #chatForm{display:flex;gap:8px;margin-top:8px}
-input,select{flex:1;padding:10px 11px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.92);color:#222;font-size:14px;outline:none}
+input,select{flex:1;padding:10px 11px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background-color:rgba(255,255,255,.92);color:#222;font-size:14px;outline:none}
 input:focus{border-color:var(--gold)}
-button{padding:10px 14px;border:0;border-radius:10px;background:linear-gradient(180deg,#e8c87e,#c79e4e);color:#2b2118;font-weight:700;font-size:14px;cursor:pointer;box-shadow:0 3px 8px rgba(0,0,0,.35)}
+button{padding:10px 14px;border:0;border-radius:10px;background-image:linear-gradient(180deg,#e8c87e,#c79e4e);color:#2b2118;font-weight:700;font-size:14px;cursor:pointer;box-shadow:0 3px 8px rgba(0,0,0,.35)}
 button:hover{filter:brightness(1.07)}button:disabled{opacity:.45;cursor:not-allowed}
-button.ghost{background:rgba(255,255,255,.12);color:#f5ead2;font-weight:400}
-button.danger{background:rgba(200,60,50,.85);color:#fff}
+button.ghost{background-color:rgba(255,255,255,.12);color:#f5ead2;font-weight:400}
+button.danger{background-color:rgba(200,60,50,.85);color:#fff}
 .hint{font-size:12.5px;color:#b8d2c6;line-height:1.6;margin-top:8px}
 .err{color:#ffb3a7;font-size:13px;min-height:18px;margin-top:6px}
-#hostPanel{display:none;border-top:1px dashed rgba(216,179,106,.4);margin-top:6px;padding-top:6px}
 /* 实时语音 */
 #voiceBox{border-top:1px dashed rgba(216,179,106,.4);margin-top:6px;padding-top:6px}
-#voiceBox button.on{background:linear-gradient(180deg,#8fd6a0,#5aa873);color:#12351c}
+#voiceBox button.on{background-image:linear-gradient(180deg,#8fd6a0,#5aa873);color:#12351c}
 #voiceStatus{font-size:12.5px;color:#b8d2c6;line-height:1.6;margin-top:8px}
 #voiceStatus.live{color:#9be8b6}
 #voiceStatus.bad{color:#ffb3a7}
@@ -62,7 +61,7 @@ button.danger{background:rgba(200,60,50,.85);color:#fff}
 .speak b{color:#ffd98a}
 .speak .talking{color:#7be495;font-weight:700}
 /* 大厅 */
-#lobby{position:relative;z-index:2;width:min(680px,94vw);background:rgba(12,26,24,.92);border:1px solid rgba(216,179,106,.4);border-radius:18px;padding:24px;box-shadow:0 20px 50px rgba(0,0,0,.6)}
+#lobby{position:relative;z-index:2;width:min(680px,94vw);background-color:rgba(12,26,24,.92);border:1px solid rgba(216,179,106,.4);border-radius:18px;padding:24px;box-shadow:0 20px 50px rgba(0,0,0,.6)}
 #lobby h2{color:var(--gold);font-size:20px;margin-bottom:6px;text-align:center}
 #lobby p.sub{text-align:center;color:#b8d2c6;font-size:13px;margin-bottom:16px}
 .tabs{display:flex;gap:8px;margin-bottom:14px}
@@ -70,8 +69,8 @@ button.danger{background:rgba(200,60,50,.85);color:#fff}
 .tabs button.active{outline:2px solid #fff3}
 .field{margin-bottom:10px}.field label{display:block;font-size:13px;color:#d8cfae;margin-bottom:5px}
 .field input,.field select{width:100%}
-.seg{display:flex;gap:8px}.seg label{flex:1;text-align:center;padding:10px;border-radius:10px;background:rgba(255,255,255,.08);cursor:pointer;font-size:14px}
-.seg input{display:none}.seg label.on{background:var(--gold);color:#2b2118;font-weight:700}
+.seg{display:flex;gap:8px}.seg label{flex:1;text-align:center;padding:10px;border-radius:10px;background-color:rgba(255,255,255,.08);cursor:pointer;font-size:14px}
+.seg input{display:none}.seg label.on{background-color:var(--gold);color:#2b2118;font-weight:700}
 #lobby .err{text-align:center}
 .small{font-size:12px;color:#9fc6b5;text-align:center;margin-top:10px;line-height:1.6}
 @media(max-width:760px){header h1{font-size:24px}.panel{width:100%}}
@@ -123,22 +122,19 @@ button.danger{background:rgba(200,60,50,.85);color:#fff}
         <button class="ghost" style="flex:1" onclick="copyInvite()">复制邀请链接</button>
         <button class="ghost" id="kickBtn" style="display:none" onclick="kick()">踢出对方</button>
       </div>
-      <div id="hostPanel">
-        <h3>房主专属 · 棋盘背景</h3>
-        <div class="row"><input type="file" id="bgFile" accept="image/jpeg,image/png,image/webp" style="flex:1"><button onclick="uploadBg()">更换</button></div>
-        <div class="row" style="margin-top:8px"><button class="ghost" onclick="resetBg()">恢复默认石面</button></div>
-        <div class="hint">只支持 JPG / PNG / WebP，不超过 2MB，上传前会在本机压到 1200px 以内，只发给同房间的人。点更换后稍等几秒，聊天框出现“更换了棋盘背景”才算成功。</div>
-      </div>
       <div id="voiceBox">
         <h3>实时语音</h3>
         <div class="row">
           <button id="voiceBtn" style="flex:1" onclick="toggleVoice()">🎙 开麦</button>
           <button class="ghost" id="muteBtn" onclick="toggleMute()" disabled>🔇 静音</button>
         </div>
+        <div class="row" style="margin-top:8px">
+          <button class="ghost" id="reconnectBtn" style="flex:1" onclick="reconnectVoice()">🔄 重连语音</button>
+        </div>
         <div id="voiceStatus">未开麦 · 两人都开麦后实时通话</div>
         <div class="speak"><span id="speakMe">你：—</span>　<span id="speakPeer">对方：—</span></div>
         <audio id="remoteAudio" autoplay playsinline></audio>
-        <div class="hint">语音是实时的、点对点的，不录音、不保存、不发语音消息。需要 HTTPS（或本机 localhost）才能开麦；只用免费 STUN，个别严格网络下语音可能接不通，但下棋和聊天不受影响。</div>
+        <div class="hint">语音是实时的、点对点的，不录音、不保存、不发语音消息。需要 HTTPS（或本机 localhost）才能开麦；只用免费 STUN，个别严格网络下语音可能接不通，但下棋和聊天不受影响。接通后没声音时，点“重连语音”再试一次。</div>
       </div>
       <h3>即时聊天</h3>
       <div id="chatLog"></div>
@@ -189,7 +185,7 @@ const cv=document.getElementById('board'), ctx=cv.getContext('2d');
 const N=15, PAD=32, CELL=(600-PAD*2)/(N-1);
 let board=Array.from({length:N},()=>Array(N).fill(0));
 let moves=[], myColor=null, turn='black', status='waiting', winner=null, lastMove=null;
-let bgImg=null, anims=new Map();
+let anims=new Map();
 const STAR=[[3,3],[3,11],[11,3],[11,11],[7,7]];
 function stoneSpeckle(x,y,r,seed){ ctx.save(); ctx.globalAlpha=.18;
   for(let i=0;i<14;i++){ const a=seed+i*2.7, d=Math.random()*r*.8;
@@ -198,8 +194,7 @@ function stoneSpeckle(x,y,r,seed){ ctx.save(); ctx.globalAlpha=.18;
   ctx.restore(); }
 function drawBoard(){
   ctx.clearRect(0,0,600,600);
-  if(bgImg){ ctx.save(); ctx.globalAlpha=.92; ctx.drawImage(bgImg,0,0,600,600); ctx.fillStyle='rgba(210,175,120,.28)'; ctx.fillRect(0,0,600,600); ctx.restore(); }
-  else { const g=ctx.createLinearGradient(0,0,600,600); g.addColorStop(0,'#dcbd90'); g.addColorStop(.5,'#cda873'); g.addColorStop(1,'#b78d5e'); ctx.fillStyle=g; ctx.fillRect(0,0,600,600);
+  { const g=ctx.createLinearGradient(0,0,600,600); g.addColorStop(0,'#dcbd90'); g.addColorStop(.5,'#cda873'); g.addColorStop(1,'#b78d5e'); ctx.fillStyle=g; ctx.fillRect(0,0,600,600);
     ctx.save(); ctx.globalAlpha=.10; for(let i=0;i<900;i++){ ctx.fillStyle=Math.random()>.5?'#fff':'#5a3c1e'; ctx.fillRect(Math.random()*600,Math.random()*600,1.6,1.6);} ctx.restore(); }
   ctx.strokeStyle='rgba(60,35,15,.85)'; ctx.lineWidth=1.4;
   for(let i=0;i<N;i++){ ctx.beginPath(); ctx.moveTo(PAD+i*CELL,PAD); ctx.lineTo(PAD+i*CELL,600-PAD); ctx.stroke();
@@ -287,7 +282,7 @@ function onMsg(m){
   if(m.type==='joined'){ roomCode=m.roomCode; myColor=m.color; isHost=false; enterGame(); return; }
   if(m.type==='host_transfer'){ hostToken=m.hostToken; isHost=true;
     try{ sessionStorage.setItem('wzq_host_'+roomCode, hostToken); }catch(e){}
-    $('hostPanel').style.display='block'; $('kickBtn').style.display=''; $('hostBadge').textContent='(你是房主)';
+    $('kickBtn').style.display=''; $('hostBadge').textContent='(你是房主)';
     addSys(m.message||'你现在是房主'); return; }
   if(m.type==='room_state'){ board=m.board; moves=m.moves||[]; turn=m.turn; status=m.status; winner=m.winner;
     lastMove=moves.length?moves[moves.length-1]:null; renderPlayers(m.players); renderTurn(); drawBoard();
@@ -306,13 +301,11 @@ function onMsg(m){
   if(m.type==='undo_result'){ addSys(m.accept?m.nickname+' 同意了悔棋':'对方拒绝了悔棋'); return; }
   if(m.type==='rematch_request'){ if(confirm(m.nickname+' 想再来一局，同意吗？')) ws.send(JSON.stringify({type:'rematch_response',accept:true})); else ws.send(JSON.stringify({type:'rematch_response',accept:false})); return; }
   if(m.type==='rematch_result'){ addSys(m.accept?'对方同意再来一局':'对方拒绝了再来一局'); return; }
-  if(m.type==='background'){ const img=new Image(); img.onload=()=>{ bgImg=img; drawBoard(); addSys(m.nickname+' 更换了棋盘背景'); }; img.src=m.dataUrl; return; }
-  if(m.type==='background_reset'){ bgImg=null; drawBoard(); addSys('房主恢复了默认石面'); return; }
   if(m.type==='kicked'){ alert(m.message||'你被移出了房间'); location.reload(); return; }
 }
 function enterGame(){ $('lobby').style.display='none'; $('gameArea').style.display='flex';
   $('roomLabel').textContent=roomCode; $('hostBadge').textContent=isHost?'(你是房主)':'';
-  $('hostPanel').style.display=isHost?'block':'none'; $('kickBtn').style.display=isHost?'':'none';
+  $('kickBtn').style.display=isHost?'':'none';
   setStatus('已在房间 '+roomCode+' · '+(location.protocol==='https:'?'WSS 加密':'WS 未加密，仅本机测试'),'ok');
   // 语音只能在 HTTPS (或本机 localhost) 下开麦: getUserMedia 要求安全上下文
   if(!voiceSecure()){ $('voiceBtn').disabled=true; setVoiceStatus('当前是 HTTP（未加密），语音需要 HTTPS 才能开麦','bad'); } }
@@ -339,19 +332,6 @@ function leaveRoom(){ stopVoice(false); if(ws) ws.send(JSON.stringify({type:'lea
 function kick(){ if(confirm('确定把对方移出房间吗？')) ws.send(JSON.stringify({type:'kick',hostToken})); }
 function copyInvite(){ const url=location.origin+location.pathname+'?room='+roomCode;
   (navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(()=>addSys('邀请链接已复制（只有房间号，没有密码，密码请另外发给朋友）')).catch(()=>{ prompt('复制这个链接发给朋友（密码另外发）',url); }); }
-function uploadBg(){ const f=$('bgFile').files[0]; if(!f){ alert('请先选一张图片'); return; }
-  if(!['image/jpeg','image/png','image/webp'].includes(f.type)){ alert('只支持 JPG / PNG / WebP'); return; }
-  if(f.size>2*1024*1024){ alert('图片不能超过 2MB'); return; }
-  addSys('正在更换棋盘背景，请稍等几秒…');
-  const img=new Image(); const url=URL.createObjectURL(f);
-  img.onload=()=>{ const scale=Math.min(1,1200/Math.max(img.width,img.height));
-    const c=document.createElement('canvas'); c.width=Math.round(img.width*scale); c.height=Math.round(img.height*scale);
-    c.getContext('2d').drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(url);
-    const dataUrl=c.toDataURL(f.type==='image/png'?'image/png':(f.type==='image/webp'?'image/webp':'image/jpeg'),.85);
-    try{ ws.send(JSON.stringify({type:'background',hostToken,dataUrl})); }
-    catch(e){ addSys('背景发送失败，请再点一次更换'); } };
-  img.onerror=()=>{ URL.revokeObjectURL(url); alert('图片读取失败'); }; img.src=url; }
-function resetBg(){ if(ws) ws.send(JSON.stringify({type:'background_reset',hostToken})); }
 // ---------- 实时语音 (WebRTC 点对点, 服务器只转信令) ----------
 // 语音本身走 WebRTC 点对点加密 (DTLS/SRTP), 不经过服务器; 服务器只转发
 // voice-offer / voice-answer / voice-ice-candidate / voice-join / voice-leave / voice-state。
@@ -359,7 +339,7 @@ function resetBg(){ if(ws) ws.send(JSON.stringify({type:'background_reset',hostT
 // 没有 TURN: 个别严格 NAT/防火墙下语音可能接不通, 但下棋和聊天不受影响。
 // 麦克风只在用户点“开麦”后才打开, 页面加载时绝不自动开麦。
 const ICE_SERVERS=[{urls:'stun:stun.l.google.com:19302'}];
-const voice={ on:false, muted:false, peerInVoice:false, peerMuted:false, pc:null, localStream:null, remoteStream:null, makingOffer:false };
+const voice={ on:false, muted:false, peerInVoice:false, peerMuted:false, pc:null, localStream:null, remoteStream:null, makingOffer:false, pendingOffer:null };
 let voiceCtx=null, localAn=null, remoteAn=null, speakTimer=null;
 function voiceSecure(){ return location.protocol==='https:' || location.hostname==='localhost' || location.hostname==='127.0.0.1'; }
 function setVoiceStatus(t,cls){ const el=$('voiceStatus'); el.textContent=t; el.className=cls||''; el.id='voiceStatus'; }
@@ -374,7 +354,7 @@ function createPeerConnection(){
   pc.onicecandidate=e=>{ if(e.candidate && ws && ws.readyState===WebSocket.OPEN)
     ws.send(JSON.stringify({type:'voice-ice-candidate', candidate:e.candidate.toJSON()})); };
   pc.ontrack=e=>{ const s=e.streams[0]; if(!s) return; voice.remoteStream=s;
-    const a=$('remoteAudio'); a.srcObject=s; a.play().catch(()=>{});
+    const a=$('remoteAudio'); a.srcObject=s; a.volume=1; a.muted=false; a.play().catch(()=>{});
     attachAnalyser(s,'remote'); setVoiceStatus('通话中 · 语音已接通','live'); updateVoiceUI(); };
   pc.onconnectionstatechange=()=>{
     if(pc.connectionState==='connected') setVoiceStatus('通话中 · 语音已接通','live');
@@ -405,7 +385,16 @@ async function startVoice(){
     $('voiceBtn').textContent='🎙 关麦'; $('voiceBtn').classList.add('on');
     $('muteBtn').disabled=false; $('muteBtn').textContent='🔇 静音';
     ws.send(JSON.stringify({type:'voice-join'}));
-    if(voice.peerInVoice){ // 对方已经在语音里, 我是后加入的, 由我发起 offer
+    if(voice.pendingOffer){ // 对方在我开麦前已发过 offer: 直接应答, 不要再发新 offer
+      const sdp=voice.pendingOffer; voice.pendingOffer=null;
+      setVoiceStatus('对方已开麦，正在连接语音…');
+      try{
+        await voice.pc.setRemoteDescription(new RTCSessionDescription(sdp));
+        const ans=await voice.pc.createAnswer();
+        await voice.pc.setLocalDescription(ans);
+        ws.send(JSON.stringify({type:'voice-answer', sdp:voice.pc.localDescription}));
+      }catch(e){ setVoiceStatus('接听语音失败，请让对方点“重连语音”','bad'); }
+    } else if(voice.peerInVoice){ // 对方已经在语音里, 我是后加入的, 由我发起 offer
       setVoiceStatus('对方已开麦，正在连接语音…'); makeOffer();
     } else {
       setVoiceStatus('已开麦，等待对方开麦…');
@@ -422,7 +411,7 @@ function stopVoice(sendLeave){
   closePeerConnectionOnly();
   if(voice.localStream){ voice.localStream.getTracks().forEach(t=>t.stop()); voice.localStream=null; }
   const a=$('remoteAudio'); a.srcObject=null; voice.remoteStream=null;
-  voice.on=false; voice.muted=false;
+  voice.on=false; voice.muted=false; voice.pendingOffer=null;
   $('voiceBtn').textContent='🎙 开麦'; $('voiceBtn').classList.remove('on');
   $('muteBtn').disabled=true; $('muteBtn').textContent='🔇 静音';
   $('speakMe').textContent='你：—';
@@ -430,6 +419,15 @@ function stopVoice(sendLeave){
   updateVoiceUI();
 }
 function toggleVoice(){ if(voice.on) stopVoice(true); else startVoice(); }
+function reconnectVoice(){
+  if(!voice.on || !voice.pc){ setVoiceStatus('请先点“开麦”，再点重连','bad'); return; }
+  setVoiceStatus('正在重连语音…');
+  if(ws && ws.readyState===WebSocket.OPEN) ws.send(JSON.stringify({type:'voice-join'}));
+  // 对方在语音里且连接还没建立: 由我重发 offer, 卡住的通话不用退房就能恢复
+  if(voice.peerInVoice && voice.pc.signalingState==='stable' && !voice.makingOffer
+    && voice.pc.connectionState!=='connected' && voice.pc.connectionState!=='connecting') makeOffer();
+  updateVoiceUI();
+}
 function toggleMute(){
   if(!voice.on || !voice.localStream) return;
   const track=voice.localStream.getAudioTracks()[0]; if(!track) return;
@@ -441,12 +439,17 @@ function toggleMute(){
 async function onVoiceMsg(m){
   if(m.type==='voice-join'){
     voice.peerInVoice=true; $('speakPeer').textContent='对方：—';
-    if(voice.on) setVoiceStatus('对方已开麦，正在连接语音…');
+    if(voice.on){
+      setVoiceStatus('对方已开麦，正在连接语音…');
+      // 对方后开麦: 由已开麦的我主动发起 offer (否则双方都等对方先发起, 永远接不通)
+      if(voice.pc && voice.pc.signalingState==='stable' && !voice.makingOffer
+        && voice.pc.connectionState!=='connected' && voice.pc.connectionState!=='connecting') makeOffer();
+    }
     else setVoiceStatus('对方已开麦，点击“开麦”加入通话');
     updateVoiceUI(); return;
   }
   if(m.type==='voice-leave'){
-    voice.peerInVoice=false; voice.peerMuted=false; $('speakPeer').textContent='对方：—';
+    voice.peerInVoice=false; voice.peerMuted=false; voice.pendingOffer=null; $('speakPeer').textContent='对方：—';
     if(voice.on){ // 对方挂了: 关掉本次连接, 但保留本地麦克风, 等对方重新开麦时由对方发起 offer
       closePeerConnectionOnly(); createPeerConnection();
       setVoiceStatus('对方已挂断语音，你仍开着麦，等对方重新开麦');
@@ -457,7 +460,11 @@ async function onVoiceMsg(m){
   }
   if(m.type==='voice-state'){ voice.peerMuted=!!m.muted; updateVoiceUI(); return; }
   if(m.type==='voice-offer'){
-    if(!voice.on || !voice.pc) return; // 对方先开麦、我还没开麦: 忽略, 等我开麦后由我发起 offer
+    if(!voice.on || !voice.pc){
+      // 对方先发了 offer、我还没开麦: 先存下来, 等我开麦后直接应答 (不要丢弃, 否则对方不会再发)
+      voice.pendingOffer=m.sdp; voice.peerInVoice=true;
+      setVoiceStatus('对方已开麦，点击“开麦”加入通话'); updateVoiceUI(); return;
+    }
     voice.peerInVoice=true;
     try{
       await voice.pc.setRemoteDescription(new RTCSessionDescription(m.sdp));
