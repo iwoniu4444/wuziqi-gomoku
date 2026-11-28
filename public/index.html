@@ -127,7 +127,7 @@ button.danger{background:rgba(200,60,50,.85);color:#fff}
         <h3>房主专属 · 棋盘背景</h3>
         <div class="row"><input type="file" id="bgFile" accept="image/jpeg,image/png,image/webp" style="flex:1"><button onclick="uploadBg()">更换</button></div>
         <div class="row" style="margin-top:8px"><button class="ghost" onclick="resetBg()">恢复默认石面</button></div>
-        <div class="hint">只支持 JPG / PNG / WebP，不超过 2MB，上传前会在本机压到 1200px 以内，只发给同房间的人。</div>
+        <div class="hint">只支持 JPG / PNG / WebP，不超过 2MB，上传前会在本机压到 1200px 以内，只发给同房间的人。点更换后稍等几秒，聊天框出现“更换了棋盘背景”才算成功。</div>
       </div>
       <div id="voiceBox">
         <h3>实时语音</h3>
@@ -342,13 +342,15 @@ function copyInvite(){ const url=location.origin+location.pathname+'?room='+room
 function uploadBg(){ const f=$('bgFile').files[0]; if(!f){ alert('请先选一张图片'); return; }
   if(!['image/jpeg','image/png','image/webp'].includes(f.type)){ alert('只支持 JPG / PNG / WebP'); return; }
   if(f.size>2*1024*1024){ alert('图片不能超过 2MB'); return; }
+  addSys('正在更换棋盘背景，请稍等几秒…');
   const img=new Image(); const url=URL.createObjectURL(f);
   img.onload=()=>{ const scale=Math.min(1,1200/Math.max(img.width,img.height));
     const c=document.createElement('canvas'); c.width=Math.round(img.width*scale); c.height=Math.round(img.height*scale);
     c.getContext('2d').drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(url);
     const dataUrl=c.toDataURL(f.type==='image/png'?'image/png':(f.type==='image/webp'?'image/webp':'image/jpeg'),.85);
-    ws.send(JSON.stringify({type:'background',hostToken,dataUrl})); };
-  img.onerror=()=>alert('图片读取失败'); img.src=url; }
+    try{ ws.send(JSON.stringify({type:'background',hostToken,dataUrl})); }
+    catch(e){ addSys('背景发送失败，请再点一次更换'); } };
+  img.onerror=()=>{ URL.revokeObjectURL(url); alert('图片读取失败'); }; img.src=url; }
 function resetBg(){ if(ws) ws.send(JSON.stringify({type:'background_reset',hostToken})); }
 // ---------- 实时语音 (WebRTC 点对点, 服务器只转信令) ----------
 // 语音本身走 WebRTC 点对点加密 (DTLS/SRTP), 不经过服务器; 服务器只转发
