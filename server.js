@@ -1,7 +1,9 @@
-// 五子棋联机服务器 — Render 免费版
+// 五子棋联机服务器 — Render 免费版 + 实时语音 (WebRTC 信令)
 // 加密: Render 在边缘终止 TLS, 浏览器走 https/wss; 容器内为普通 HTTP/WebSocket.
 // 密码 scrypt + 随机盐, 只存盐+哈希, 永不记明文;
 // 加入失败限流; 房主操作凭 hostToken 校验; 背景图只在同房间内转发.
+// 语音: 仅做 WebRTC 信令中转 (voice-offer/answer/ice-candidate/join/leave/state),
+// 只在同房间内转发给对方, 不记录、不存储信令内容, 语音本身走点对点 DTLS/SRTP, 不经过服务器。
 // 运行: npm install && node server.js (Render 会注入 PORT, 监听 0.0.0.0)
 'use strict';
 const http = require('http');
@@ -48,6 +50,8 @@ const wss = new WebSocket.Server({ server });
 // ---------- 房间与限流 ----------
 const rooms = new Map(); // code -> room
 const rateLimit = new Map(); // ip -> { count, windowStart, blockedUntil }
+// 语音信令类型: 只在同房间内转发给对方, 内容不记日志、不存储
+const VOICE_TYPES = new Set(['voice-offer', 'voice-answer', 'voice-ice-candidate', 'voice-join', 'voice-leave', 'voice-state']);
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 去掉 0/O/1/I, 防看错
 
 function genCode() {
@@ -132,6 +136,11 @@ function sendError(ws, code, message) { send(ws, { type: 'error', code, message 
 function sysMsg(room, text) { broadcast(room, { type: 'chat', nickname: '系统', text, system: true, time: new Date().toISOString() }); }
 
 function removePlayerFromRoom(room, player) {
+  // 玩家离开/断线: 先通知对方挂断语音, 再移除玩家
+  const other = room.players.find(p => p !== player);
+  if (other && other.ws && other.ws.readyState === WebSocket.OPEN) {
+    send(other.ws, { type: 'voice-leave', nickname: player.nickname });
+  }
   room.players = room.players.filter(p => p !== player);
   if (room.players.length === 0) { rooms.delete(room.code); console.log(`[ROOM] ${room.code} 无人, 已删除`); return; }
   if (player.isHost && room.players.length > 0) {
@@ -246,6 +255,33 @@ wss.on('connection', (ws, req) => {
       const text = String(msg.text || '').trim().slice(0, 500);
       if (!text) return;
       broadcast(room, { type: 'chat', nickname: player.nickname, text, system: false, time: new Date().toISOString() });
+      return;
+    }
+
+    // ---- 实时语音信令 (只在同房间内转发给对方, 不存、不记内容) ----
+    // 语音本身走 WebRTC 点对点加密 (DTLS/SRTP), 不经过本服务器; 本服务器只转发送给对方的
+    // offer/answer/ICE, 且从不记录信令内容 (只记一条"转发了某类信令"的日志, 不含任何载荷)。
+    if (VOICE_TYPES.has(msg.type)) {
+      // 必须两人都在, 且对局在 waiting/playing 状态才转发; 否则直接丢弃
+      if (room.status !== 'waiting' && room.status !== 'playing') return;
+      const other = room.players.find(p => p !== player);
+      if (!other || !other.ws || other.ws.readyState !== WebSocket.OPEN) return;
+      // 信令载荷 (SDP/ICE) 很小; 超大报文直接丢弃, 防滥用
+      if (raw.length > 32768) return;
+      if (msg.type === 'voice-offer' || msg.type === 'voice-answer') {
+        if (!msg.sdp || typeof msg.sdp.type !== 'string' || typeof msg.sdp.sdp !== 'string') return;
+      } else if (msg.type === 'voice-ice-candidate') {
+        if (msg.candidate !== null && (typeof msg.candidate !== 'object' || typeof msg.candidate.candidate !== 'string')) return;
+      } else if (msg.type === 'voice-state') {
+        if (typeof msg.muted !== 'boolean') return;
+      }
+      // 只转发给对方, 附上发送者昵称; 绝不把载荷写进日志或存起来
+      const relay = { type: msg.type, nickname: player.nickname };
+      if (msg.sdp) relay.sdp = msg.sdp;
+      if ('candidate' in msg) relay.candidate = msg.candidate;
+      if (typeof msg.muted === 'boolean') relay.muted = msg.muted;
+      send(other.ws, relay);
+      console.log(`[VOICE] ${room.code} 转发 ${msg.type} (${player.nickname} -> ${other.nickname})`);
       return;
     }
 
