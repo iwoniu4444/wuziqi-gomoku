@@ -52,6 +52,15 @@ button.danger{background:rgba(200,60,50,.85);color:#fff}
 .hint{font-size:12.5px;color:#b8d2c6;line-height:1.6;margin-top:8px}
 .err{color:#ffb3a7;font-size:13px;min-height:18px;margin-top:6px}
 #hostPanel{display:none;border-top:1px dashed rgba(216,179,106,.4);margin-top:6px;padding-top:6px}
+/* 实时语音 */
+#voiceBox{border-top:1px dashed rgba(216,179,106,.4);margin-top:6px;padding-top:6px}
+#voiceBox button.on{background:linear-gradient(180deg,#8fd6a0,#5aa873);color:#12351c}
+#voiceStatus{font-size:12.5px;color:#b8d2c6;line-height:1.6;margin-top:8px}
+#voiceStatus.live{color:#9be8b6}
+#voiceStatus.bad{color:#ffb3a7}
+.speak{font-size:13px;color:#d8cfae}
+.speak b{color:#ffd98a}
+.speak .talking{color:#7be495;font-weight:700}
 /* 大厅 */
 #lobby{position:relative;z-index:2;width:min(680px,94vw);background:rgba(12,26,24,.92);border:1px solid rgba(216,179,106,.4);border-radius:18px;padding:24px;box-shadow:0 20px 50px rgba(0,0,0,.6)}
 #lobby h2{color:var(--gold);font-size:20px;margin-bottom:6px;text-align:center}
@@ -119,6 +128,17 @@ button.danger{background:rgba(200,60,50,.85);color:#fff}
         <div class="row"><input type="file" id="bgFile" accept="image/jpeg,image/png,image/webp" style="flex:1"><button onclick="uploadBg()">更换</button></div>
         <div class="row" style="margin-top:8px"><button class="ghost" onclick="resetBg()">恢复默认石面</button></div>
         <div class="hint">只支持 JPG / PNG / WebP，不超过 2MB，上传前会在本机压到 1200px 以内，只发给同房间的人。</div>
+      </div>
+      <div id="voiceBox">
+        <h3>实时语音</h3>
+        <div class="row">
+          <button id="voiceBtn" style="flex:1" onclick="toggleVoice()">🎙 开麦</button>
+          <button class="ghost" id="muteBtn" onclick="toggleMute()" disabled>🔇 静音</button>
+        </div>
+        <div id="voiceStatus">未开麦 · 两人都开麦后实时通话</div>
+        <div class="speak"><span id="speakMe">你：—</span>　<span id="speakPeer">对方：—</span></div>
+        <audio id="remoteAudio" autoplay playsinline></audio>
+        <div class="hint">语音是实时的、点对点的，不录音、不保存、不发语音消息。需要 HTTPS（或本机 localhost）才能开麦；只用免费 STUN，个别严格网络下语音可能接不通，但下棋和聊天不受影响。</div>
       </div>
       <h3>即时聊天</h3>
       <div id="chatLog"></div>
@@ -270,12 +290,18 @@ function onMsg(m){
     $('hostPanel').style.display='block'; $('kickBtn').style.display=''; $('hostBadge').textContent='(你是房主)';
     addSys(m.message||'你现在是房主'); return; }
   if(m.type==='room_state'){ board=m.board; moves=m.moves||[]; turn=m.turn; status=m.status; winner=m.winner;
-    lastMove=moves.length?moves[moves.length-1]:null; renderPlayers(m.players); renderTurn(); drawBoard(); return; }
+    lastMove=moves.length?moves[moves.length-1]:null; renderPlayers(m.players); renderTurn(); drawBoard();
+    // 对方离开房间: 语音随之断开 (服务器也会发 voice-leave, 这里是双保险)
+    if((m.players||[]).length<2 && voice.peerInVoice){ voice.peerInVoice=false; voice.peerMuted=false;
+      if(voice.on){ closePeerConnectionOnly(); createPeerConnection(); setVoiceStatus('对方已离开房间，语音已断开'); }
+      $('speakPeer').textContent='对方：—'; updateVoiceUI(); }
+    return; }
   if(m.type==='move'){ board[m.y][m.x]=m.color==='black'?1:2; moves.push(m); lastMove=m; animatePiece(m.x,m.y); clickSound(); return; }
   if(m.type==='win'){ winner=m.winner; status='finished'; drawBoard();
     addSys(m.resign?('对方 '+m.loser+' 认输，'+m.nickname+' 获胜'):(m.nickname+' 五子连珠，获胜！')); renderTurn(); return; }
   if(m.type==='draw'){ winner='draw'; status='finished'; drawBoard(); addSys('棋盘下满，和棋'); return; }
   if(m.type==='chat'){ addChat(m.nickname,m.text,m.system,m.time,m.nickname===nickname); return; }
+  if(m.type && m.type.indexOf('voice-')===0){ onVoiceMsg(m); return; }
   if(m.type==='undo_request'){ if(confirm(m.nickname+' 请求悔棋，同意吗？')) ws.send(JSON.stringify({type:'undo_response',accept:true})); else ws.send(JSON.stringify({type:'undo_response',accept:false})); return; }
   if(m.type==='undo_result'){ addSys(m.accept?m.nickname+' 同意了悔棋':'对方拒绝了悔棋'); return; }
   if(m.type==='rematch_request'){ if(confirm(m.nickname+' 想再来一局，同意吗？')) ws.send(JSON.stringify({type:'rematch_response',accept:true})); else ws.send(JSON.stringify({type:'rematch_response',accept:false})); return; }
@@ -287,7 +313,9 @@ function onMsg(m){
 function enterGame(){ $('lobby').style.display='none'; $('gameArea').style.display='flex';
   $('roomLabel').textContent=roomCode; $('hostBadge').textContent=isHost?'(你是房主)':'';
   $('hostPanel').style.display=isHost?'block':'none'; $('kickBtn').style.display=isHost?'':'none';
-  setStatus('已在房间 '+roomCode+' · '+(location.protocol==='https:'?'WSS 加密':'WS 未加密，仅本机测试'),'ok'); }
+  setStatus('已在房间 '+roomCode+' · '+(location.protocol==='https:'?'WSS 加密':'WS 未加密，仅本机测试'),'ok');
+  // 语音只能在 HTTPS (或本机 localhost) 下开麦: getUserMedia 要求安全上下文
+  if(!voiceSecure()){ $('voiceBtn').disabled=true; setVoiceStatus('当前是 HTTP（未加密），语音需要 HTTPS 才能开麦','bad'); } }
 function renderPlayers(ps){ $('players').innerHTML=(ps||[]).map(p=>
   `<div class="player"><span><span class="dot ${p.color==='black'?'b':'w'}"></span>${esc(p.nickname)}${p.isHost?' 👑房主':''}</span><span>${p.color==='black'?'黑棋':'白棋'}</span></div>`).join('')
   ||'<div class="player">等待对方加入…</div>'; }
@@ -307,7 +335,7 @@ function sendChat(e){ e.preventDefault(); const inp=$('chatInput'); const t=inp.
 function requestUndo(){ if(ws) ws.send(JSON.stringify({type:'undo_request'})); }
 function requestRematch(){ if(ws) ws.send(JSON.stringify({type:'rematch_request'})); }
 function resign(){ if(confirm('确定认输吗？')) ws.send(JSON.stringify({type:'resign'})); }
-function leaveRoom(){ if(ws) ws.send(JSON.stringify({type:'leave'})); location.reload(); }
+function leaveRoom(){ stopVoice(false); if(ws) ws.send(JSON.stringify({type:'leave'})); location.reload(); }
 function kick(){ if(confirm('确定把对方移出房间吗？')) ws.send(JSON.stringify({type:'kick',hostToken})); }
 function copyInvite(){ const url=location.origin+location.pathname+'?room='+roomCode;
   (navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(()=>addSys('邀请链接已复制（只有房间号，没有密码，密码请另外发给朋友）')).catch(()=>{ prompt('复制这个链接发给朋友（密码另外发）',url); }); }
@@ -322,6 +350,159 @@ function uploadBg(){ const f=$('bgFile').files[0]; if(!f){ alert('请先选一�
     ws.send(JSON.stringify({type:'background',hostToken,dataUrl})); };
   img.onerror=()=>alert('图片读取失败'); img.src=url; }
 function resetBg(){ if(ws) ws.send(JSON.stringify({type:'background_reset',hostToken})); }
+// ---------- 实时语音 (WebRTC 点对点, 服务器只转信令) ----------
+// 语音本身走 WebRTC 点对点加密 (DTLS/SRTP), 不经过服务器; 服务器只转发
+// voice-offer / voice-answer / voice-ice-candidate / voice-join / voice-leave / voice-state。
+// 不录音、不发语音消息、不保存任何音频。只用免费 STUN (stun.l.google.com:19302),
+// 没有 TURN: 个别严格 NAT/防火墙下语音可能接不通, 但下棋和聊天不受影响。
+// 麦克风只在用户点“开麦”后才打开, 页面加载时绝不自动开麦。
+const ICE_SERVERS=[{urls:'stun:stun.l.google.com:19302'}];
+const voice={ on:false, muted:false, peerInVoice:false, peerMuted:false, pc:null, localStream:null, remoteStream:null, makingOffer:false };
+let voiceCtx=null, localAn=null, remoteAn=null, speakTimer=null;
+function voiceSecure(){ return location.protocol==='https:' || location.hostname==='localhost' || location.hostname==='127.0.0.1'; }
+function setVoiceStatus(t,cls){ const el=$('voiceStatus'); el.textContent=t; el.className=cls||''; el.id='voiceStatus'; }
+function updateVoiceUI(){ /* 状态行由各处 setVoiceStatus 维护, 这里只刷新静音按钮可用状态 */
+  $('muteBtn').disabled=!voice.on; }
+function closePeerConnectionOnly(){ if(voice.pc){ try{ voice.pc.onicecandidate=null; voice.pc.ontrack=null; voice.pc.onconnectionstatechange=null; voice.pc.close(); }catch(e){} voice.pc=null; } }
+function createPeerConnection(){
+  closePeerConnectionOnly();
+  const pc=new RTCPeerConnection({iceServers:ICE_SERVERS});
+  voice.pc=pc;
+  if(voice.localStream) voice.localStream.getTracks().forEach(t=>pc.addTrack(t, voice.localStream));
+  pc.onicecandidate=e=>{ if(e.candidate && ws && ws.readyState===WebSocket.OPEN)
+    ws.send(JSON.stringify({type:'voice-ice-candidate', candidate:e.candidate.toJSON()})); };
+  pc.ontrack=e=>{ const s=e.streams[0]; if(!s) return; voice.remoteStream=s;
+    const a=$('remoteAudio'); a.srcObject=s; a.play().catch(()=>{});
+    attachAnalyser(s,'remote'); setVoiceStatus('通话中 · 语音已接通','live'); updateVoiceUI(); };
+  pc.onconnectionstatechange=()=>{
+    if(pc.connectionState==='connected') setVoiceStatus('通话中 · 语音已接通','live');
+    else if(pc.connectionState==='failed'||pc.connectionState==='disconnected')
+      setVoiceStatus('语音连接中断，对方重新开麦即可恢复','bad');
+    updateVoiceUI(); };
+  return pc;
+}
+async function makeOffer(){
+  if(!voice.pc || voice.pc.signalingState!=='stable') return;
+  try{ voice.makingOffer=true;
+    const offer=await voice.pc.createOffer();
+    await voice.pc.setLocalDescription(offer);
+    ws.send(JSON.stringify({type:'voice-offer', sdp:voice.pc.localDescription}));
+    setVoiceStatus('正在连接语音…');
+  }catch(e){ setVoiceStatus('发起语音失败，请重试','bad'); }
+  finally{ voice.makingOffer=false; }
+}
+async function startVoice(){
+  if(!voiceSecure()){ setVoiceStatus('语音需要 HTTPS 才能开麦（或本机 localhost 测试）','bad'); return; }
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ setVoiceStatus('当前浏览器不支持麦克风','bad'); return; }
+  setVoiceStatus('正在请求麦克风权限…');
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    voice.localStream=stream; voice.on=true; voice.muted=false;
+    attachAnalyser(stream,'local'); startSpeakWatch();
+    createPeerConnection();
+    $('voiceBtn').textContent='🎙 关麦'; $('voiceBtn').classList.add('on');
+    $('muteBtn').disabled=false; $('muteBtn').textContent='🔇 静音';
+    ws.send(JSON.stringify({type:'voice-join'}));
+    if(voice.peerInVoice){ // 对方已经在语音里, 我是后加入的, 由我发起 offer
+      setVoiceStatus('对方已开麦，正在连接语音…'); makeOffer();
+    } else {
+      setVoiceStatus('已开麦，等待对方开麦…');
+    }
+    updateVoiceUI();
+  }catch(e){
+    setVoiceStatus('无法使用麦克风：请在浏览器地址栏允许麦克风权限后再点开麦','bad');
+  }
+}
+function stopVoice(sendLeave){
+  if(sendLeave!==false && ws && ws.readyState===WebSocket.OPEN){
+    try{ ws.send(JSON.stringify({type:'voice-leave'})); }catch(e){}
+  }
+  closePeerConnectionOnly();
+  if(voice.localStream){ voice.localStream.getTracks().forEach(t=>t.stop()); voice.localStream=null; }
+  const a=$('remoteAudio'); a.srcObject=null; voice.remoteStream=null;
+  voice.on=false; voice.muted=false;
+  $('voiceBtn').textContent='🎙 开麦'; $('voiceBtn').classList.remove('on');
+  $('muteBtn').disabled=true; $('muteBtn').textContent='🔇 静音';
+  $('speakMe').textContent='你：—';
+  setVoiceStatus('未开麦 · 两人都开麦后实时通话');
+  updateVoiceUI();
+}
+function toggleVoice(){ if(voice.on) stopVoice(true); else startVoice(); }
+function toggleMute(){
+  if(!voice.on || !voice.localStream) return;
+  const track=voice.localStream.getAudioTracks()[0]; if(!track) return;
+  voice.muted=!voice.muted; track.enabled=!voice.muted;
+  $('muteBtn').textContent=voice.muted?'🔊 取消静音':'🔇 静音';
+  if(ws && ws.readyState===WebSocket.OPEN) ws.send(JSON.stringify({type:'voice-state', muted:voice.muted}));
+  updateVoiceUI();
+}
+async function onVoiceMsg(m){
+  if(m.type==='voice-join'){
+    voice.peerInVoice=true; $('speakPeer').textContent='对方：—';
+    if(voice.on) setVoiceStatus('对方已开麦，正在连接语音…');
+    else setVoiceStatus('对方已开麦，点击“开麦”加入通话');
+    updateVoiceUI(); return;
+  }
+  if(m.type==='voice-leave'){
+    voice.peerInVoice=false; voice.peerMuted=false; $('speakPeer').textContent='对方：—';
+    if(voice.on){ // 对方挂了: 关掉本次连接, 但保留本地麦克风, 等对方重新开麦时由对方发起 offer
+      closePeerConnectionOnly(); createPeerConnection();
+      setVoiceStatus('对方已挂断语音，你仍开着麦，等对方重新开麦');
+    } else {
+      setVoiceStatus('对方已挂断语音');
+    }
+    updateVoiceUI(); return;
+  }
+  if(m.type==='voice-state'){ voice.peerMuted=!!m.muted; updateVoiceUI(); return; }
+  if(m.type==='voice-offer'){
+    if(!voice.on || !voice.pc) return; // 对方先开麦、我还没开麦: 忽略, 等我开麦后由我发起 offer
+    voice.peerInVoice=true;
+    try{
+      await voice.pc.setRemoteDescription(new RTCSessionDescription(m.sdp));
+      const ans=await voice.pc.createAnswer();
+      await voice.pc.setLocalDescription(ans);
+      ws.send(JSON.stringify({type:'voice-answer', sdp:voice.pc.localDescription}));
+      setVoiceStatus('正在连接语音…');
+    }catch(e){ setVoiceStatus('接听语音失败，请让对方重新开麦','bad'); }
+    return;
+  }
+  if(m.type==='voice-answer'){
+    if(!voice.on || !voice.pc) return;
+    try{ await voice.pc.setRemoteDescription(new RTCSessionDescription(m.sdp)); }catch(e){}
+    return;
+  }
+  if(m.type==='voice-ice-candidate'){
+    if(!voice.on || !voice.pc || !m.candidate) return;
+    try{ await voice.pc.addIceCandidate(new RTCIceCandidate(m.candidate)); }catch(e){}
+    return;
+  }
+}
+// 说话指示: 本地/远端音频的音量 (AnalyserNode), 只在页面内显示, 不上传
+function attachAnalyser(stream, which){
+  try{
+    voiceCtx=voiceCtx||new (window.AudioContext||window.webkitAudioContext)();
+    if(voiceCtx.state==='suspended') voiceCtx.resume();
+    const src=voiceCtx.createMediaStreamSource(stream);
+    const an=voiceCtx.createAnalyser(); an.fftSize=512; src.connect(an);
+    if(which==='local') localAn=an; else remoteAn=an;
+  }catch(e){}
+}
+function analyserRms(an){
+  if(!an) return 0;
+  const buf=new Uint8Array(an.fftSize); an.getByteTimeDomainData(buf);
+  let s=0; for(const v of buf){ const d=(v-128)/128; s+=d*d; }
+  return Math.sqrt(s/buf.length);
+}
+function startSpeakWatch(){
+  if(speakTimer) return;
+  speakTimer=setInterval(()=>{
+    const lm=analyserRms(localAn), rm=analyserRms(remoteAn);
+    $('speakMe').innerHTML=voice.on?('你：'+(lm>0.02?'<span class="talking">● 说话中</span>':'—')):'你：—';
+    $('speakPeer').innerHTML=voice.peerInVoice?('对方：'+(rm>0.02?'<span class="talking">● 说话中</span>':(voice.peerMuted?'已静音':'—'))):'对方：—';
+  },200);
+}
+window.addEventListener('beforeunload',()=>{ if(voice.on) stopVoice(false); });
+
 cv.addEventListener('click',e=>{
   if(!ws||status!=='playing'){ return; }
   if(turn!==myColor){ addSys('还没轮到你'); return; }
