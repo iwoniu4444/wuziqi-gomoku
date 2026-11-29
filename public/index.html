@@ -57,6 +57,7 @@ button.danger{background-color:rgba(200,60,50,.85);color:#fff}
 #voiceStatus{font-size:12.5px;color:#b8d2c6;line-height:1.6;margin-top:8px}
 #voiceStatus.live{color:#9be8b6}
 #voiceStatus.bad{color:#ffb3a7}
+#voiceDiag{font-size:12px;color:#8fa89c;line-height:1.6;margin-top:2px}
 .speak{font-size:13px;color:#d8cfae}
 .speak b{color:#ffd98a}
 .speak .talking{color:#7be495;font-weight:700}
@@ -132,9 +133,10 @@ button.danger{background-color:rgba(200,60,50,.85);color:#fff}
           <button class="ghost" id="reconnectBtn" style="flex:1" onclick="reconnectVoice()">🔄 重连语音</button>
         </div>
         <div id="voiceStatus">未开麦 · 两人都开麦后实时通话</div>
+        <div id="voiceDiag">语音状态：未开麦</div>
         <div class="speak"><span id="speakMe">你：—</span>　<span id="speakPeer">对方：—</span></div>
         <audio id="remoteAudio" autoplay playsinline></audio>
-        <div class="hint">语音是实时的、点对点的，不录音、不保存、不发语音消息。需要 HTTPS（或本机 localhost）才能开麦；只用免费 STUN，个别严格网络下语音可能接不通，但下棋和聊天不受影响。接通后没声音时，点“重连语音”再试一次。</div>
+        <div class="hint">语音是实时的、点对点的，不录音、不保存、不发语音消息。需要 HTTPS（或本机 localhost）才能开麦；直连不通时会自动走免费中转（TURN），个别严格网络下仍可能接不通，但下棋和聊天不受影响。接通后没声音时，点“重连语音”再试一次。</div>
       </div>
       <h3>即时聊天</h3>
       <div id="chatLog"></div>
@@ -335,17 +337,54 @@ function copyInvite(){ const url=location.origin+location.pathname+'?room='+room
 // ---------- 实时语音 (WebRTC 点对点, 服务器只转信令) ----------
 // 语音本身走 WebRTC 点对点加密 (DTLS/SRTP), 不经过服务器; 服务器只转发
 // voice-offer / voice-answer / voice-ice-candidate / voice-join / voice-leave / voice-state。
-// 不录音、不发语音消息、不保存任何音频。只用免费 STUN (stun.l.google.com:19302),
-// 没有 TURN: 个别严格 NAT/防火墙下语音可能接不通, 但下棋和聊天不受影响。
-// 麦克风只在用户点“开麦”后才打开, 页面加载时绝不自动开麦。
-const ICE_SERVERS=[{urls:'stun:stun.l.google.com:19302'}];
-const voice={ on:false, muted:false, peerInVoice:false, peerMuted:false, pc:null, localStream:null, remoteStream:null, makingOffer:false, pendingOffer:null };
+// 不录音、不发语音消息、不保存任何音频。直连优先: 多个免费 STUN 帮两端互相发现,
+// 直连不通时走免费公开 TURN (Open Relay by Metered) 中转音频 —— 国内运营商 NAT
+// 下 Google STUN 常常不可达、两端又都在 NAT 后面时, 只靠 STUN 经常接不通,
+// TURN 中转是这时候能通话的关键。iceTransportPolicy 保持默认 "all", 让浏览器
+// host / srflx / relay 三种候选都能用。麦克风只在用户点“开麦”后才打开,
+// 页面加载时绝不自动开麦。
+const ICE_SERVERS=[
+  {urls:'stun:stun.l.google.com:19302'},
+  {urls:'stun:stun1.l.google.com:19302'},
+  {urls:'stun:stun.cloudflare.com:3478'},
+  {urls:'stun:stun.metered.ca:80'},
+  {urls:'turn:openrelay.metered.ca:80', username:'openrelayproject', credential:'openrelayproject'},
+  {urls:'turn:openrelay.metered.ca:443', username:'openrelayproject', credential:'openrelayproject'},
+  {urls:'turns:openrelay.metered.ca:443', username:'openrelayproject', credential:'openrelayproject'},
+];
+const voice={ on:false, muted:false, peerInVoice:false, peerMuted:false, pc:null, localStream:null, remoteStream:null, makingOffer:false, pendingOffer:null, iceRestarted:false, diagTimer:null };
+let iceDiscTimer=null;
 let voiceCtx=null, localAn=null, remoteAn=null, speakTimer=null;
 function voiceSecure(){ return location.protocol==='https:' || location.hostname==='localhost' || location.hostname==='127.0.0.1'; }
 function setVoiceStatus(t,cls){ const el=$('voiceStatus'); el.textContent=t; el.className=cls||''; el.id='voiceStatus'; }
+// 语音诊断行: 把真实的 WebRTC 连接状态翻译成中文, 开麦期间每 2 秒刷新一次
+const VOICE_CONN_CN={new:'新建', connecting:'正在连接', connected:'已接通', disconnected:'已断开', failed:'连接失败', closed:'已关闭'};
+const VOICE_ICE_CN={new:'新建', checking:'正在连接', connected:'已连接', completed:'已完成', disconnected:'已断开', failed:'连接失败', closed:'已关闭'};
+function updateVoiceDiag(){
+  const el=$('voiceDiag'); if(!el) return;
+  if(!voice.on){ el.textContent='语音状态：未开麦'; return; }
+  const pc=voice.pc;
+  if(!pc){ el.textContent='语音状态：等待建立连接'; return; }
+  const cs=pc.connectionState, is=pc.iceConnectionState;
+  if(cs==='connected'){ el.textContent='语音状态：已接通'; return; }
+  if(voice.iceRestarted && (is==='failed' || cs==='failed')){
+    el.textContent='语音状态：直连和中转都失败，可能是网络限制，请换个网络（比如一个用 WiFi 一个用流量）再试'; return; }
+  el.textContent='语音状态：'+(VOICE_CONN_CN[cs]||cs)+' / '+(VOICE_ICE_CN[is]||is);
+}
+function startDiagWatch(){
+  if(voice.diagTimer) return;
+  voice.diagTimer=setInterval(()=>{ if(voice.on) updateVoiceDiag(); },2000);
+}
+function stopDiagWatch(){
+  if(voice.diagTimer){ clearInterval(voice.diagTimer); voice.diagTimer=null; }
+}
 function updateVoiceUI(){ /* 状态行由各处 setVoiceStatus 维护, 这里只刷新静音按钮可用状态 */
   $('muteBtn').disabled=!voice.on; }
-function closePeerConnectionOnly(){ if(voice.pc){ try{ voice.pc.onicecandidate=null; voice.pc.ontrack=null; voice.pc.onconnectionstatechange=null; voice.pc.close(); }catch(e){} voice.pc=null; } }
+function closePeerConnectionOnly(){
+  if(iceDiscTimer){ clearTimeout(iceDiscTimer); iceDiscTimer=null; }
+  if(voice.pc){ try{ voice.pc.onicecandidate=null; voice.pc.ontrack=null; voice.pc.onconnectionstatechange=null; voice.pc.oniceconnectionstatechange=null; voice.pc.onnegotiationneeded=null; voice.pc.close(); }catch(e){} voice.pc=null; }
+  voice.iceRestarted=false;
+}
 function createPeerConnection(){
   closePeerConnectionOnly();
   const pc=new RTCPeerConnection({iceServers:ICE_SERVERS});
@@ -355,12 +394,40 @@ function createPeerConnection(){
     ws.send(JSON.stringify({type:'voice-ice-candidate', candidate:e.candidate.toJSON()})); };
   pc.ontrack=e=>{ const s=e.streams[0]; if(!s) return; voice.remoteStream=s;
     const a=$('remoteAudio'); a.srcObject=s; a.volume=1; a.muted=false; a.play().catch(()=>{});
-    attachAnalyser(s,'remote'); setVoiceStatus('通话中 · 语音已接通','live'); updateVoiceUI(); };
+    attachAnalyser(s,'remote'); setVoiceStatus('通话中 · 语音已接通','live'); updateVoiceDiag(); updateVoiceUI(); };
+  // 连接状态: 只有 'connected' 在这里写状态行 (接通优先); 失败/断开交给
+  // oniceconnectionstatechange 处理, 两处不抢同一行文字
   pc.onconnectionstatechange=()=>{
     if(pc.connectionState==='connected') setVoiceStatus('通话中 · 语音已接通','live');
-    else if(pc.connectionState==='failed'||pc.connectionState==='disconnected')
-      setVoiceStatus('语音连接中断，对方重新开麦即可恢复','bad');
-    updateVoiceUI(); };
+    updateVoiceDiag(); updateVoiceUI(); };
+  pc.oniceconnectionstatechange=()=>{
+    const s=pc.iceConnectionState;
+    if(s==='connected'||s==='completed'){
+      if(iceDiscTimer){ clearTimeout(iceDiscTimer); iceDiscTimer=null; }
+    } else if(s==='failed'){
+      if(!voice.iceRestarted){
+        // 直连失败: 只重启 ICE 一次, 让浏览器重新收集候选 (含 TURN 中转候选),
+        // negotiationneeded 会触发新的 offer 发给对方
+        voice.iceRestarted=true;
+        setVoiceStatus('直连失败，正在尝试中转连接…');
+        try{ pc.restartIce(); }catch(e){}
+      } else {
+        // 重启过一次还是失败: 直连和中转都走不通, 别再默默重试
+        setVoiceStatus('直连和中转都失败，可能是网络限制，请换个网络（比如一个用 WiFi 一个用流量）再试','bad');
+      }
+    } else if(s==='disconnected'){
+      if(iceDiscTimer) clearTimeout(iceDiscTimer);
+      iceDiscTimer=setTimeout(()=>{
+        if(voice.pc===pc && pc.iceConnectionState==='disconnected' && pc.connectionState!=='connected')
+          setVoiceStatus('语音连接不稳，点“重连语音”再试一次','bad');
+      },5000);
+    }
+    updateVoiceDiag(); updateVoiceUI(); };
+  // ICE 重启后需要重新协商: 只在 restartIce 触发时由本方重发 offer,
+  // 平时 (加 track 等) 不由这里发, 避免多余的 offer
+  pc.onnegotiationneeded=()=>{
+    if(voice.iceRestarted && voice.on && voice.pc===pc && pc.signalingState==='stable' && !voice.makingOffer) makeOffer();
+  };
   return pc;
 }
 async function makeOffer(){
@@ -380,7 +447,7 @@ async function startVoice(){
   try{
     const stream=await navigator.mediaDevices.getUserMedia({audio:true});
     voice.localStream=stream; voice.on=true; voice.muted=false;
-    attachAnalyser(stream,'local'); startSpeakWatch();
+    attachAnalyser(stream,'local'); startSpeakWatch(); startDiagWatch(); updateVoiceDiag();
     createPeerConnection();
     $('voiceBtn').textContent='🎙 关麦'; $('voiceBtn').classList.add('on');
     $('muteBtn').disabled=false; $('muteBtn').textContent='🔇 静音';
@@ -412,6 +479,7 @@ function stopVoice(sendLeave){
   if(voice.localStream){ voice.localStream.getTracks().forEach(t=>t.stop()); voice.localStream=null; }
   const a=$('remoteAudio'); a.srcObject=null; voice.remoteStream=null;
   voice.on=false; voice.muted=false; voice.pendingOffer=null;
+  stopDiagWatch(); updateVoiceDiag();
   $('voiceBtn').textContent='🎙 开麦'; $('voiceBtn').classList.remove('on');
   $('muteBtn').disabled=true; $('muteBtn').textContent='🔇 静音';
   $('speakMe').textContent='你：—';
@@ -422,6 +490,7 @@ function toggleVoice(){ if(voice.on) stopVoice(true); else startVoice(); }
 function reconnectVoice(){
   if(!voice.on || !voice.pc){ setVoiceStatus('请先点“开麦”，再点重连','bad'); return; }
   setVoiceStatus('正在重连语音…');
+  voice.iceRestarted=false; // 手动重连给一次新的 ICE 重启机会
   if(ws && ws.readyState===WebSocket.OPEN) ws.send(JSON.stringify({type:'voice-join'}));
   // 对方在语音里且连接还没建立: 由我重发 offer, 卡住的通话不用退房就能恢复
   if(voice.peerInVoice && voice.pc.signalingState==='stable' && !voice.makingOffer
