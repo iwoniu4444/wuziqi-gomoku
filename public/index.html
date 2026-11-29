@@ -27,6 +27,13 @@ header p{font-size:13px;color:#cfe8dd;opacity:.9;margin-top:4px}
 #board{display:block;width:min(600px,92vw);height:auto;border-radius:10px;cursor:pointer;
  background-image:linear-gradient(135deg,#d9b98a,#c8a06e 45%,#b78d5e);
  box-shadow:inset 0 0 0 2px rgba(90,60,30,.35),inset 0 0 40px rgba(90,60,30,.35),0 10px 24px rgba(0,0,0,.5)}
+/* 棋盘上方弹出的聊天消息: 只弹用户消息, 不挡落子 */
+#chatPopups{position:absolute;top:34px;left:50%;transform:translateX(-50%);z-index:5;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;width:100%;padding:0 20px}
+.chatPop{max-width:80%;padding:8px 14px;border-radius:16px;background-color:rgba(10,20,18,.88);border:1px solid rgba(216,179,106,.55);color:#f5ead2;font-size:14px;line-height:1.5;box-shadow:0 6px 18px rgba(0,0,0,.55);opacity:0;transform:translateY(-6px);transition:opacity .3s,transform .3s;word-break:break-word;text-align:center}
+.chatPop.show{opacity:1;transform:translateY(0)}
+.chatPop.me{background-color:rgba(216,179,106,.92);color:#2b2118;border-color:rgba(255,255,255,.5)}
+.chatPop b{color:#ffd98a}
+.chatPop.me b{color:#7a5a12}
 /* 右侧面板 */
 .panel{width:340px;max-width:94vw;background-color:rgba(12,26,24,.88);border:1px solid rgba(216,179,106,.35);border-radius:16px;padding:16px;backdrop-filter:blur(6px);box-shadow:0 16px 40px rgba(0,0,0,.5)}
 .panel h2{font-size:16px;color:var(--gold);margin-bottom:10px}
@@ -108,7 +115,7 @@ button.danger{background-color:rgba(200,60,50,.85);color:#fff}
 
   <!-- 对局区 -->
   <div class="main" id="gameArea" style="display:none">
-    <div class="pier"><canvas id="board" width="600" height="600"></canvas></div>
+    <div class="pier" id="boardWrap"><div id="chatPopups"></div><canvas id="board" width="600" height="600"></canvas></div>
     <div class="panel">
       <h2>房间 <span id="roomLabel">—</span> <span id="hostBadge"></span></h2>
       <div class="players" id="players"></div>
@@ -323,7 +330,20 @@ function addChat(nick,text,sys,time,me){ const log=$('chatLog'); const d=documen
   if(sys) d.className='sys'; else if(me) d.className='me';
   const t=time?new Date(time).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}):'';
   d.innerHTML=(sys?'':`<b>${esc(nick)}</b> `)+esc(text)+(t?` <span class="time">${t}</span>`:'');
-  log.appendChild(d); log.scrollTop=log.scrollHeight; }
+  log.appendChild(d); log.scrollTop=log.scrollHeight;
+  if(!sys) showChatPopup(nick,text,me); }
+// 棋盘上方弹出的聊天消息: 只弹用户消息 (系统消息不弹), 最新的在最上面,
+// 最多 3 条, 每条停留约 4 秒后淡出; 侧栏聊天记录保持原样
+function showChatPopup(nick,text,me){
+  const wrap=$('chatPopups'); if(!wrap) return;
+  const b=document.createElement('div');
+  b.className='chatPop'+(me?' me':'');
+  b.innerHTML=`<b>${esc(nick)}</b> ${esc(text)}`;
+  wrap.insertBefore(b, wrap.firstChild);
+  while(wrap.children.length>3) wrap.removeChild(wrap.lastChild);
+  requestAnimationFrame(()=>{ b.classList.add('show'); });
+  setTimeout(()=>{ b.classList.remove('show'); setTimeout(()=>{ if(b.parentNode) b.parentNode.removeChild(b); },350); },4000);
+}
 function addSys(t){ addChat('系统',t,true,new Date().toISOString(),false); }
 function sendChat(e){ e.preventDefault(); const inp=$('chatInput'); const t=inp.value.trim(); if(!t||!ws) return;
   ws.send(JSON.stringify({type:'chat',text:t})); inp.value=''; }
@@ -354,7 +374,7 @@ const ICE_SERVERS=[
 ];
 const voice={ on:false, muted:false, peerInVoice:false, peerMuted:false, pc:null, localStream:null, remoteStream:null, makingOffer:false, pendingOffer:null, iceRestarted:false, diagTimer:null };
 let iceDiscTimer=null;
-let voiceCtx=null, localAn=null, remoteAn=null, speakTimer=null;
+let voiceCtx=null, localAn=null, remoteAn=null, speakTimer=null, remoteElSrc=null;
 function voiceSecure(){ return location.protocol==='https:' || location.hostname==='localhost' || location.hostname==='127.0.0.1'; }
 function setVoiceStatus(t,cls){ const el=$('voiceStatus'); el.textContent=t; el.className=cls||''; el.id='voiceStatus'; }
 // 语音诊断行: 把真实的 WebRTC 连接状态翻译成中文, 开麦期间每 2 秒刷新一次
@@ -393,8 +413,14 @@ function createPeerConnection(){
   pc.onicecandidate=e=>{ if(e.candidate && ws && ws.readyState===WebSocket.OPEN)
     ws.send(JSON.stringify({type:'voice-ice-candidate', candidate:e.candidate.toJSON()})); };
   pc.ontrack=e=>{ const s=e.streams[0]; if(!s) return; voice.remoteStream=s;
-    const a=$('remoteAudio'); a.srcObject=s; a.volume=1; a.muted=false; a.play().catch(()=>{});
-    attachAnalyser(s,'remote'); setVoiceStatus('通话中 · 语音已接通','live'); updateVoiceDiag(); updateVoiceUI(); };
+    const a=$('remoteAudio'); a.srcObject=s; a.volume=1; a.muted=false;
+    // 远端音量表改走 MediaElementSource (见 attachRemoteAnalyser): 绝不能再对
+    // 远端流用 createMediaStreamSource —— 那会把 <audio> 元素的声音劫走,
+    // 状态显示"已接通"却永远听不见 (Chrome 行为)
+    attachRemoteAnalyser();
+    if(voiceCtx && voiceCtx.state==='suspended') voiceCtx.resume().catch(()=>{});
+    a.play().catch(()=>{});
+    setVoiceStatus('通话中 · 语音已接通','live'); updateVoiceDiag(); updateVoiceUI(); };
   // 连接状态: 只有 'connected' 在这里写状态行 (接通优先); 失败/断开交给
   // oniceconnectionstatechange 处理, 两处不抢同一行文字
   pc.onconnectionstatechange=()=>{
@@ -447,7 +473,8 @@ async function startVoice(){
   try{
     const stream=await navigator.mediaDevices.getUserMedia({audio:true});
     voice.localStream=stream; voice.on=true; voice.muted=false;
-    attachAnalyser(stream,'local'); startSpeakWatch(); startDiagWatch(); updateVoiceDiag();
+    attachAnalyser(stream); startSpeakWatch(); startDiagWatch(); updateVoiceDiag();
+    ensureAudioResume(); // 移动端自动播放策略可能挂起 AudioContext: 点按/触摸时恢复并重试播放
     createPeerConnection();
     $('voiceBtn').textContent='🎙 关麦'; $('voiceBtn').classList.add('on');
     $('muteBtn').disabled=false; $('muteBtn').textContent='🔇 静音';
@@ -555,15 +582,42 @@ async function onVoiceMsg(m){
     return;
   }
 }
-// 说话指示: 本地/远端音频的音量 (AnalyserNode), 只在页面内显示, 不上传
-function attachAnalyser(stream, which){
+// 说话指示: 本地麦克风的音量 (AnalyserNode), 只在页面内显示, 不上传。
+// 本地流用 MediaStreamSource 是安全的 (麦克风本来就不在页面里播放)。
+// 远端流绝不能用它, 见 attachRemoteAnalyser。
+function attachAnalyser(stream){
   try{
     voiceCtx=voiceCtx||new (window.AudioContext||window.webkitAudioContext)();
     if(voiceCtx.state==='suspended') voiceCtx.resume();
     const src=voiceCtx.createMediaStreamSource(stream);
     const an=voiceCtx.createAnalyser(); an.fftSize=512; src.connect(an);
-    if(which==='local') localAn=an; else remoteAn=an;
+    localAn=an;
   }catch(e){}
+}
+// 远端音量表: 对 <audio> 元素用 createMediaElementSource (只建一次, 建两次会抛错),
+// 链路: 元素源 → 远端 AnalyserNode → destination。声音只播一次, 经过 AudioContext
+// 出声, AnalyserNode 只做测量。如果这里抛错, <audio> 元素自身照常播放, 通话不受影响。
+function attachRemoteAnalyser(){
+  try{
+    voiceCtx=voiceCtx||new (window.AudioContext||window.webkitAudioContext)();
+    if(voiceCtx.state==='suspended') voiceCtx.resume();
+    if(!remoteElSrc){
+      const a=$('remoteAudio');
+      remoteElSrc=voiceCtx.createMediaElementSource(a);
+      remoteAn=voiceCtx.createAnalyser(); remoteAn.fftSize=512;
+      remoteElSrc.connect(remoteAn); remoteAn.connect(voiceCtx.destination);
+    }
+  }catch(e){ /* 元素源建不出来时保留 <audio> 自身播放, 不中断通话 */ }
+}
+// 移动端自动播放策略: AudioContext 可能被挂起导致无声。开麦后只绑一次点按/
+// 触摸监听, 恢复 AudioContext 并重试远端播放; 不新建第二个 AudioContext。
+let audioResumeBound=false;
+function ensureAudioResume(){
+  if(audioResumeBound) return; audioResumeBound=true;
+  const resume=()=>{ if(voiceCtx && voiceCtx.state==='suspended') voiceCtx.resume().catch(()=>{});
+    const a=$('remoteAudio'); if(voice.on && a && a.srcObject) a.play().catch(()=>{}); };
+  document.addEventListener('pointerdown', resume);
+  document.addEventListener('touchstart', resume);
 }
 function analyserRms(an){
   if(!an) return 0;
