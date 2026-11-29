@@ -61,6 +61,31 @@
 
 说话指示: 开麦后面板里会显示“你：● 说话中 / 对方：● 说话中”, 只根据本地音量在页面内显示, 不上传。
 
+## 接通一瞬间就显示“已接通”, 但始终没声音 (2026-11-29, 音频路由 bug)
+
+这次的症状和上两次不一样: 状态行能变成“通话中 · 语音已接通”, 说明信令和直连/中转都通了, 但就是听不见对方。这次的问题不在连接, 在**声音的出声路径被说话音量表劫走了**。
+
+原因: `pc.ontrack` 里把远端流交给 `<audio id="remoteAudio">` 播放后, 立刻对同一条流调用了 `attachAnalyser(s,'remote')`, 里面是 `voiceCtx.createMediaStreamSource(stream)` 再连到一个 AnalyserNode, 而这个 AnalyserNode 没有连到 `destination`。在 Chrome 里, 一条 MediaStream 一旦被 `createMediaStreamSource` 捕获, 原来播放它的 `<audio>` 元素就静音了 —— 连接状态照常显示已接通, 但声音永远出不来。
+
+修法 (都在 `public/index.html`, 服务器没动):
+
+1. **远端流不再用 `createMediaStreamSource`**。远端音量表改成对 `<audio>` 元素用 `voiceCtx.createMediaElementSource($('remoteAudio'))` (`attachRemoteAnalyser()`): 链路是元素源 → 远端 AnalyserNode → `voiceCtx.destination`, 声音只播一次, 经过 AudioContext 出声, AnalyserNode 只做测量。`createMediaElementSource` 同一个元素只能建一次, 用 `remoteElSrc` 标志守着, 多次通话复用同一个; 万一抛错会被 catch 住, `<audio>` 元素自身照常播放, 通话不会因此断掉。
+2. **确保 AudioContext 真的在跑**: `ontrack` 里收到音频时如果 `voiceCtx` 是挂起的就 `resume()` 再播放; 开麦后绑一个只绑一次的 `pointerdown` / `touchstart` 监听 (`ensureAudioResume()`), 移动端自动播放策略把 AudioContext 挂起时, 点一下页面就能恢复并重试播放。整个页面只有一个 AudioContext, 不新建第二个。
+3. **本地麦克风的音量表没动**: 本地流继续用 `createMediaStreamSource` (`attachAnalyser(stream)`, 现在只接本地流), 因为麦克风本来就不在页面里播放, 不存在劫走声音的问题。
+
+怎么测: 两人进同一房间点开麦, 诊断行显示“已接通”后说话, 对方应该能听见, 且对方的“对方：● 说话中”指示会亮。如果还是没声, 先查手机音量/静音开关, 再点“重连语音”。
+
+本地信令测试 15 项全过 (建房、加房、落子、聊天、语音 offer/answer/ICE 中转、死锁场景、背景消息已拒绝、对方断线发 voice-leave)。真实音频仍需两台真机实测 — 这台机器没有麦克风, 音频路由的改法是按代码检查 + 语法检查验证的, 不是真机听到的。
+
+## 聊天消息会在棋盘上方弹出 (2026-11-29)
+
+打字聊天除了进侧栏的聊天记录, 现在还会以气泡形式飘在棋盘上方:
+
+- 棋盘容器 `#boardWrap` (即石墩) 里新增 `#chatPopups`, 绝对定位在棋盘顶部正中, `pointer-events:none`, 永远不会挡住点棋盘落子。
+- 用户消息 (自己发的和对方发的都弹, 系统消息不弹) 出现时在棋盘上方弹出气泡: 昵称 + 内容, 深色半透明底、圆角, 最宽为棋盘的 80%; 自己的消息是金色底、右对齐感的配色, 和对方的区分开。
+- 最新的气泡在最上面, 旧的往下推; 最多同时 3 条, 超了就去掉最旧的; 每条停留约 4 秒后淡出并移除。
+- 侧栏聊天记录保持原样, 弹出只是额外提醒, 不是替代。
+
 ## 限制, 先说清楚
 
 - **必须用 HTTPS 才能开麦** (Railway 的地址就是 HTTPS, 没问题), 或者本机 localhost 测试。HTTP 打开时开麦按钮是禁用的, 会提示需要 HTTPS。
@@ -81,4 +106,4 @@
 ## 改了什么
 
 - `server.js`: 增加 `VOICE_TYPES` 信令集合与中转逻辑 (只转发给同房间对方, 校验发送者已在房间、两人都在、对局在 waiting/playing 状态、报文不超过 32KB、SDP/ICE 格式正确; 日志只记“转发了某类信令”, 不含任何载荷); 玩家离开/断线/被踢时, `removePlayerFromRoom` 先给对方发 `voice-leave`。2026-11-29 已删除棋盘背景功能 (换背景消息处理、房间里的背景字段、房间状态里的背景标志、加入时补发背景), 其余逻辑 (scrypt 密码、限流、房主踢人、胜负判定、聊天) 一字未动。
-- `public/index.html`: 面板新增“实时语音”区 (开麦/关麦、静音按钮、状态行、说话指示、`<audio autoplay playsinline>` 远端播放); `getUserMedia({audio:true})` 只在点开麦后调用; 后加入语音者发起 offer, 先加入者应答; 对方挂断/离开时关闭本次连接但保留本地麦克风, 等对方重开。2026-11-29: 删掉房主背景面板、上传与恢复函数、背景消息处理和棋盘背景图片变量, 棋盘永远画默认石面; 修复语音死锁 (见上节), 新增“重连语音”按钮。2026-11-29 (TURN 版): `ICE_SERVERS` 换成 4 个 STUN + 3 个免费公开 TURN (Open Relay, `openrelay.metered.ca`); `createPeerConnection` 新增 `oniceconnectionstatechange` (失败时 `restartIce()` 一次, 断开 5 秒提示重连) 与 `onnegotiationneeded` (仅 ICE 重启后重发 offer); 新增语音诊断行 `#voiceDiag` (`updateVoiceDiag()` + 每 2 秒刷新的 `startDiagWatch()`); `onconnectionstatechange` 只在“已接通”时写状态行, 不再与 ICE 处理抢文字。外观 (石墩、棋盘、水、鱼) 未改。
+- `public/index.html`: 面板新增“实时语音”区 (开麦/关麦、静音按钮、状态行、说话指示、`<audio autoplay playsinline>` 远端播放); `getUserMedia({audio:true})` 只在点开麦后调用; 后加入语音者发起 offer, 先加入者应答; 对方挂断/离开时关闭本次连接但保留本地麦克风, 等对方重开。2026-11-29: 删掉房主背景面板、上传与恢复函数、背景消息处理和棋盘背景图片变量, 棋盘永远画默认石面; 修复语音死锁 (见上节), 新增“重连语音”按钮。2026-11-29 (TURN 版): `ICE_SERVERS` 换成 4 个 STUN + 3 个免费公开 TURN (Open Relay, `openrelay.metered.ca`); `createPeerConnection` 新增 `oniceconnectionstatechange` (失败时 `restartIce()` 一次, 断开 5 秒提示重连) 与 `onnegotiationneeded` (仅 ICE 重启后重发 offer); 新增语音诊断行 `#voiceDiag` (`updateVoiceDiag()` + 每 2 秒刷新的 `startDiagWatch()`); `onconnectionstatechange` 只在“已接通”时写状态行, 不再与 ICE 处理抢文字。2026-11-29 (音频路由版): 远端音量表改用 `createMediaElementSource` (`attachRemoteAnalyser()`, 元素源 → 远端 AnalyserNode → destination, 只建一次), 不再对远端流用 `createMediaStreamSource` (那会让 `<audio>` 元素静音); `ontrack` 里收到音频时恢复被挂起的 AudioContext, `ensureAudioResume()` 绑一次点按/触摸监听防移动端自动播放挂起; 本地麦克风音量表仍用 `createMediaStreamSource`。新增棋盘上方聊天弹出气泡 `#chatPopups` (`showChatPopup()`, `addChat` 里用户消息触发, 系统消息不弹, 最新在上、最多 3 条、每条约 4 秒淡出, `pointer-events:none` 不挡落子)。外观 (石墩、棋盘、水、鱼) 未改。
